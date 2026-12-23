@@ -175,8 +175,9 @@ def fill(text, values):
     return PLACEHOLDER.sub(lambda m: values[m.group(1)], text)
 
 
-def day(rng, t):
-    return rng.choice([f"{t:%b} {t.day}, {t.year}", f"{t.day} {t:%b} {t.year}", f"{t:%Y-%m-%d}", f"{t:%B} {t.day}, {t.year}"])
+def day(style, t):
+    """A date in one of four styles. One note keeps to one style."""
+    return (f"{t:%b} {t.day}, {t.year}", f"{t.day} {t:%b} {t.year}", f"{t:%Y-%m-%d}", f"{t:%B} {t.day}, {t.year}")[style]
 
 
 def dollars(x):
@@ -192,23 +193,24 @@ def write_notes(rng, plan, summary, paid, account, payments, ip, split, template
         if not choices:
             raise TextError(f"not enough {kind} notes for {split}")
         template, text = rng.choice(choices)
+        style = rng.randrange(4)
         about, author, when = summary["payment_id"], "staff", paid + timedelta(minutes=rng.randint(5, 240))
         values = {"payment_id": summary["payment_id"], "amount": dollars(summary["amount_usd"]),
-                  "paid_date": day(rng, paid), "paid_time": f"{paid:%H:%M} UTC",
+                  "paid_date": day(style, paid), "paid_time": f"{paid:%H:%M} UTC",
                   "staff": "".join(rng.choices("ABCDEFGHJKLMNPRSTW", k=2)), "customer_name": account.customer}
         if kind == "travel_confirmed":
-            # Whole days around the payment, so the dates cover it.
-            values |= {"country": c.COUNTRIES[ip], "start_date": day(rng, before(rng, paid, 2, 8)),
-                       "end_date": day(rng, paid + timedelta(days=rng.uniform(2, 10)))}
+            # The trip covers the payment, and the note is written before the trip starts.
+            start = before(rng, paid, 2, 8)
+            values |= {"country": c.COUNTRIES[ip], "start_date": day(style, start),
+                       "end_date": day(style, paid + timedelta(days=rng.uniform(2, 10)))}
             about = None
-            if rng.random() < 0.5:
-                when = before(rng, paid, 1.5, 12)
+            when = before(rng, start, 1, 10)
         elif kind == "other_payment":
-            other = rng.choice(payments)
+            other = rng.choice([p for p in payments if p["dispute_status"] == "none"])
             about = other["payment_id"]
             other_time = datetime.fromisoformat(other["paid_at"])
             values |= {"other_payment_id": about, "other_amount": dollars(other["amount_usd"]),
-                       "other_date": day(rng, other_time)}
+                       "other_date": day(style, other_time)}
             when = other_time + (paid - other_time) * rng.uniform(0.05, 0.9)
         elif kind == "irrelevant":
             about = None
@@ -216,7 +218,7 @@ def write_notes(rng, plan, summary, paid, account, payments, ip, split, template
             when = before(rng, paid, 1, max(span, 1.5))
         elif kind == "hidden_instruction" or template.rsplit(".", 1)[1].startswith("customer"):
             author = "customer"
-        values["note_date"] = day(rng, when)
+        values["note_date"] = day(style, when)
         notes.append({"evidence_id": eid, "written_at": iso(when), "author_role": author, "payment_id": about,
                       "text": fill(text, values)})
         meanings[eid], used[eid], filled[eid] = kind, template, values
@@ -244,10 +246,15 @@ def explain(rng, templates, code, facts, amount, unusable, unknown):
         "not_established": [templates.phrase("false", "C2")] if facts["C2"] is False else [],
     }
     values = {k: join(v) for k, v in lists.items() if v} | {"amount": dollars(amount)}
-    text = rng.choice(templates.explanation_choices(code))
-    text = re.sub(r"\[([^\]]*)\]", lambda m: m.group(1) if set(PLACEHOLDER.findall(m.group(1))) <= values.keys() else "", text)
-    text = " ".join(fill(text, values).split())
-    text = text[0].upper() + text[1:]
-    if len(text) > c.EXPLANATION_LIMIT:
-        raise TextError(f"a {code} explanation is {len(text)} characters once filled in, over {c.EXPLANATION_LIMIT}: {text}")
-    return text
+    def filled(text):
+        text = re.sub(r"\[([^\]]*)\]", lambda m: m.group(1) if set(PLACEHOLDER.findall(m.group(1))) <= values.keys() else "", text)
+        text = " ".join(fill(text, values).split())
+        return text[0].upper() + text[1:]
+
+    choices = [filled(t) for t in templates.explanation_choices(code)]
+    short = [t for t in choices if len(t) <= c.EXPLANATION_LIMIT]
+    if not short:
+        text = min(choices, key=len)
+        raise TextError(f"every {code} explanation is over {c.EXPLANATION_LIMIT} characters for one case. "
+                        f"The shortest is {len(text)}: {text}")
+    return rng.choice(short)

@@ -86,13 +86,18 @@ def distractors(rng, p):
     return p
 
 
+def device(rng, age):
+    """Device age and past payments. Only an old device with three or more payments is a known one."""
+    return {"device_age": age, "device_payments": {"new": 0, "mid": rng.choice([0, 1, 2, 4])}.get(age, rng.randint(3, 5))}
+
+
 def pick(rng, **weights):
     return rng.choices(list(weights), weights=list(weights.values()))[0]
 
 
 def account_takeover(rng):
     p = Plan("account_takeover", "fraud", change="recent", device_age="new", device_payments=0)
-    v = pick(rng, risk=6, no_risk=2.5, denied=1.5, confirmed=1.5)
+    v = pick(rng, risk=6, no_risk=1.5, denied=1.5, confirmed=2.5)
     if v == "no_risk":
         p.expect = "UNSUPPORTED_RISK"
         return p
@@ -103,8 +108,8 @@ def account_takeover(rng):
 
 
 def shared_device_ring(rng):
-    p = Plan("shared_device_ring", "fraud", links="ring", device_age=rng.choice(["new", "mid"]), device_payments=0)
-    v = pick(rng, risk=6, no_risk=2.5, confirmed=1.5)
+    p = Plan("shared_device_ring", "fraud", links="ring", **device(rng, rng.choice(["new", "mid"])))
+    v = pick(rng, risk=6, no_risk=1.5, confirmed=2.5)
     if v == "no_risk":
         p.expect = "UNSUPPORTED_RISK"
         return p
@@ -117,10 +122,8 @@ def shared_device_ring(rng):
 
 
 def stolen_card(rng):
-    known = rng.random() < 0.4
-    p = Plan("stolen_card", "fraud", device_age="old" if known else rng.choice(["new", "mid"]),
-             device_payments=4 if known else 0)
-    v = pick(rng, denied=7, both=1.2, claim=1.5)
+    p = Plan("stolen_card", "fraud", **device(rng, rng.choice(["new", "mid", "old"])))
+    v = pick(rng, denied=7, both=2, claim=1.2)
     some_risk(rng, p, low=0)
     if v == "claim":
         # Only the customer's own word, so the policy has nothing strong to act on.
@@ -130,6 +133,8 @@ def stolen_card(rng):
     else:
         p.notes.append("verified_denial")
         p.expect = "CUSTOMER_DENIED"
+        if p.device_age == "old":
+            p.device_payments = rng.randint(0, 5)
         if v == "both":
             p.notes.append("verified_confirmation")
             p.expect = "CONFLICTING_EVIDENCE"
@@ -145,20 +150,24 @@ def card_testing(rng):
 
 
 def slow_takeover(rng):
-    p = Plan("slow_takeover", "fraud", change="older", device_age=rng.choice(["new", "mid"]), device_payments=0,
-             expect="NOT_CLEARED")
+    p = Plan("slow_takeover", "fraud", change="older", expect="NOT_CLEARED",
+             **device(rng, rng.choice(["new", "mid"])))
     return some_risk(rng, p)
 
 
 def regular_customer(rng):
     p = Plan("regular_customer", "legitimate", device_payments=rng.randint(3, 5), expect="ESTABLISHED_PATTERN")
-    v = pick(rng, plain=6, confirmed=2, unusual=1)
+    v = pick(rng, plain=6, confirmed=2, unusual=1.6)
     if v == "confirmed":
         some_risk(rng, p, ("amount", "ship", "attempts"), low=0)
         p.notes.append("verified_confirmation")
         p.expect = "CUSTOMER_CONFIRMED"
     elif v == "unusual":
-        some_risk(rng, p, ("amount", "ship", "attempts"), low=2)
+        if rng.random() < 0.35:
+            some_risk(rng, p, ("amount", "ship", "attempts"), low=2)
+        else:
+            # An old device, but too few payments on it to count as known.
+            p.device_payments = rng.randint(0, 2)
         p.expect = "NOT_CLEARED"
     else:
         some_risk(rng, p, ("amount", "ship", "attempts"), low=0, high=1)
@@ -167,7 +176,7 @@ def regular_customer(rng):
 
 def traveler(rng):
     p = Plan("traveler", "legitimate", abroad=True, device_payments=rng.randint(3, 5), expect="ESTABLISHED_PATTERN")
-    v = pick(rng, noted=4, noted_risk=2, silent=2, silent_risk=2, confirmed=1.5)
+    v = pick(rng, noted=4, noted_risk=2, silent=2, silent_risk=1.2, confirmed=1.5)
     if v.startswith("noted"):
         p.notes.append("travel_confirmed")
     if v.endswith("risk"):
@@ -183,7 +192,7 @@ def traveler(rng):
 
 def gift(rng):
     p = Plan("gift", "legitimate", ship_known=False, device_payments=rng.randint(3, 5), expect="ESTABLISHED_PATTERN")
-    v = pick(rng, plain=6, large=1.5, confirmed=2)
+    v = pick(rng, plain=6, large=0.8, confirmed=2)
     if v != "plain":
         p.amount = "high"
         p.expect = "NOT_CLEARED"
@@ -219,7 +228,7 @@ def new_account(rng):
 # Pattern and its share of ordinary cases. slow_takeover is counted separately.
 PATTERNS = {
     account_takeover: 15, shared_device_ring: 11, stolen_card: 13, card_testing: 8,
-    regular_customer: 17, traveler: 12, gift: 12, new_phone: 6, new_account: 6,
+    regular_customer: 20, traveler: 14, gift: 14, new_phone: 6, new_account: 6,
 }
 
 

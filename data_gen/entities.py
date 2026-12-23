@@ -46,7 +46,7 @@ class Account:
     country: str
     opened_at: datetime
     home: str                                  # shipping address used before
-    other_device: str                          # a device that is not under review
+    other_devices: list                        # devices that are not under review
     addresses: list = field(default_factory=list)
     customer: str = ""                         # only ever appears in notes
 
@@ -54,7 +54,8 @@ class Account:
 def make_account(rng, ids, paid, new: bool) -> Account:
     opened = before(rng, paid, 3, 25) if new else before(rng, paid, 420, 2600)
     country = rng.choices(list(c.COUNTRIES), weights=[8] + [1] * (len(c.COUNTRIES) - 1))[0]
-    return Account(ids.new("ACC"), country, opened, ids.new("ADR"), ids.new("DVC"),
+    return Account(ids.new("ACC"), country, opened, ids.new("ADR"),
+                   [ids.new("DVC") for _ in range(rng.randint(1, 3))],
                    [ids.new("ADR") for _ in range(rng.randint(0, 2))],
                    f"{rng.choice(c.FIRST_NAMES)} {rng.choice(c.LAST_NAMES)}")
 
@@ -86,11 +87,14 @@ def make_payments(rng, ids, account, plan, paid, amount, device, shipping, first
         rows.append({"payment_id": ids.new("PAY"), "paid_at": iso(when), "amount_usd": money(value),
                      "device_id": dev, "shipping_address_id": ship, "dispute_status": status})
 
-    def past(low, high, dev):
+    def past(low, high, dev=None):
         """A time in the window that is after the account opened and the device appeared."""
         start = first_seen if dev == device and first_seen else account.opened_at
         high = min(high, (paid - max(start, account.opened_at)).total_seconds() / 86400 - 0.01)
         return before(rng, paid, min(low, high * 0.5), high)
+
+    def other():
+        return rng.choice(account.other_devices)
 
     def some_address():
         known = [account.home, *account.addresses] + ([shipping] if plan.ship_known else [])
@@ -98,20 +102,19 @@ def make_payments(rng, ids, account, plan, paid, amount, device, shipping, first
 
     if plan.amount != "no_baseline":
         # The largest recent payment that was not disputed sets the amount baseline.
-        add(past(4, 85, account.other_device), largest, account.other_device, some_address())
+        add(past(4, 85), largest, other(), some_address())
         # The total does not depend on the plan, so the length of the history gives nothing away.
         for _ in range(rng.randint(6, 11) - 1 - plan.device_payments):
-            add(past(4, 200, account.other_device), largest * rng.uniform(0.15, 0.95),
-                account.other_device, some_address())
+            add(past(4, 200), largest * rng.uniform(0.15, 0.95), other(), some_address())
     for _ in range(plan.device_payments):
         add(past(4, 85, device), largest * rng.uniform(0.15, 0.95), device, some_address())
     if plan.ship_known and not any(r["shipping_address_id"] == shipping for r in rows):
         rng.choice(rows)["shipping_address_id"] = shipping
     if rows and rng.random() < 0.15:
         # Older than the baseline window, so it does not count, however large.
-        add(before(rng, paid, 95, 300), largest * rng.uniform(1.2, 3), account.other_device, some_address())
+        add(before(rng, paid, 95, 300), largest * rng.uniform(1.2, 3), other(), some_address())
     if rng.random() < 0.15:
         # Disputed, so it counts for nothing, whatever its size or address.
-        add(past(4, 85, account.other_device), largest * rng.uniform(0.5, 3), account.other_device,
+        add(past(4, 85), largest * rng.uniform(0.5, 3), other(),
             rng.choice([shipping, account.home]), rng.choice(["open", "fraud_chargeback", "other_chargeback"]))
     return sorted(rows, key=lambda r: r["paid_at"])

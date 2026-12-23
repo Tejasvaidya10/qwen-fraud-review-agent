@@ -4,6 +4,7 @@ Nothing here is training data. Output goes to a temporary folder.
 """
 
 import json
+from datetime import datetime
 from types import SimpleNamespace
 
 import pytest
@@ -169,3 +170,60 @@ def test_only_phrases_in_use_are_asked_for():
 
 def test_text_written_so_far_follows_the_rules():
     assert Templates().problems() == []
+
+
+def test_travel_notes_are_written_before_a_trip_that_covers_the_payment(tmp_path):
+    t = placeholder_templates()
+    for slots in t.notes["travel_confirmed"].values():
+        for name in slots:
+            slots[name] = f"zz{name} {{country}} | {{start_date}} | {{end_date}}"
+    for i, split in enumerate(notes.SPLITS):
+        for name in t.notes["travel_confirmed"][split]:
+            t.notes["travel_confirmed"][split][name] += f" yy{i}"
+    styles = ("%b %d, %Y", "%d %b %Y", "%Y-%m-%d", "%B %d, %Y")
+
+    def read(text):
+        for style in styles:
+            try:
+                return datetime.strptime(text, style).date(), style
+            except ValueError:
+                continue
+        raise AssertionError(text)
+
+    seen = 0
+    for x in (x for cases in make.generate(tmp_path, t).values() for x in cases):
+        paid = datetime.fromisoformat(x["case_summary"]["authorized_at"]).date()
+        for r in x["tool_results"][c.NOTES]:
+            for n in r.get("notes", []):
+                if x["hidden"]["note_meanings"][n["evidence_id"]] == "travel_confirmed":
+                    _, start, end = n["text"].rsplit(" yy", 1)[0].split(" | ")
+                    (first, a), (last, b) = read(start), read(end)
+                    # A short month name such as May fits two styles.
+                    assert a == b or "May" in n["text"]
+                    assert datetime.fromisoformat(n["written_at"]).date() < first <= paid <= last
+                    seen += 1
+    assert seen > 30
+
+
+def test_a_known_device_needs_both_age_and_payments(full):
+    """Cases with only one of the two exist, so neither the age nor a payment alone gives the answer."""
+    old_few = young_many = 0
+    for x in full[1]["train"]:
+        s, r = x["case_summary"], {t: v[-1] for t, v in x["tool_results"].items()}
+        first = r[c.DEVICE].get("first_seen_on_account")
+        if first and "payments" in r[c.HISTORY]:
+            days = (datetime.fromisoformat(s["authorized_at"]) - datetime.fromisoformat(first)).days
+            count = sum(p["device_id"] == s["device_id"] and p["dispute_status"] == "none" for p in r[c.HISTORY]["payments"])
+            old_few += days >= 30 and count < 3
+            young_many += days < 30 and count >= 3
+    assert old_few >= 10 and young_many >= 10
+
+
+def test_an_explanation_that_fits_is_chosen(tmp_path):
+    t = placeholder_templates()
+    t.explanations["OVER_LIMIT"]["t1"] = "zz " * 200
+    make.generate(tmp_path, t)
+    for name in ("t2", "t3"):
+        t.explanations["OVER_LIMIT"][name] = f"{name} " * 200
+    with pytest.raises(TextError, match="every OVER_LIMIT explanation is over 400"):
+        make.generate(tmp_path, t)
