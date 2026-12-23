@@ -206,3 +206,13 @@ def test_prompt_wording_fills_every_tool():
     system, tools = prompt()
     assert system and [t["function"]["name"] for t in tools] == [t["function"]["name"] for t in schemas()["tools"]]
     assert all(t["function"]["description"] for t in tools)
+
+
+def test_exactly_three_times_the_largest_payment_is_not_more():
+    for paid in range(1, 166_000, 97):
+        for extra, expected in ((0, False), (1, True)):
+            case = make(amount=(3 * paid + extra) / 100)
+            for p in case["tool_results"][policy.HISTORY][0]["payments"]:
+                p["amount_usd"] = paid / 100
+            results = policy.final_results(case["tool_results"])
+            assert policy.derive_facts(case["case_summary"], results, {})["M1"] is expected

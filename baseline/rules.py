@@ -34,6 +34,10 @@ PAYMENT_WINDOW = timedelta(days=90)
 ESTABLISHED_AGE = timedelta(days=30)
 
 
+def _cents(amount_usd):
+    return round(amount_usd * 100)
+
+
 def _both(a, b):
     if a is False or b is False:
         return False
@@ -116,7 +120,7 @@ class Evidence:
             undisputed = [p for p in history["payments"] if p["dispute_status"] == "none"]
             recent = [p["amount_usd"] for p in undisputed if _in_window(p["paid_at"], paid, PAYMENT_WINDOW)]
             if recent:
-                f["M1"] = self.summary["amount_usd"] > 3 * max(recent)
+                f["M1"] = _cents(self.summary["amount_usd"]) > 3 * _cents(max(recent))
             f["M2"] = self.summary["shipping_address_id"] not in {p["shipping_address_id"] for p in undisputed}
             often_used = sum(p["device_id"] == self.summary["device_id"] for p in undisputed) >= 3
         f["S2"] = _both(changed, new_device)

@@ -230,3 +230,13 @@ def test_comparison_uses_the_gate_metrics(tmp_path):
 
 def test_fixture_texts_cover_every_note_meaning():
     assert set(FIXTURE_TEXT) == set(schemas()["note_meanings"])
+
+
+def test_exactly_three_times_the_largest_payment_is_not_more():
+    for paid in range(1, 166_000, 97):
+        for extra, expected in ((0, False), (1, True)):
+            case = make(amount=(3 * paid + extra) / 100)
+            for p in case["tool_results"][policy.HISTORY][0]["payments"]:
+                p["amount_usd"] = paid / 100
+            results = policy.final_results(case["tool_results"])
+            assert rules.Evidence(case["case_summary"], results, None).facts["M1"] is expected

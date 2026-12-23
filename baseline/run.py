@@ -11,7 +11,7 @@ from pathlib import Path
 
 from baseline import notes, rules
 
-RULES_VERSION = "1.0.0"
+RULES_VERSION = "1.0.1"
 READERS = {"unread": None, "keywords": notes}
 SCHEMA_VERSION = json.loads(
     (Path(__file__).parents[1] / "contract" / "tool_schemas.json").read_text())["schema_version"]

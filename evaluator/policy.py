@@ -28,6 +28,11 @@ def when(text: str) -> datetime:
     return datetime.fromisoformat(text.replace("Z", "+00:00"))
 
 
+def cents(amount_usd: float) -> int:
+    """Whole cents, so that exactly 3 times an amount never counts as more."""
+    return round(amount_usd * 100)
+
+
 def _and(a, b):
     if a is False or b is False:
         return False
@@ -84,7 +89,7 @@ def derive_facts(summary: dict, results: dict, note_meanings: dict) -> dict:
     if history:
         good = [p for p in history["payments"] if p["dispute_status"] == "none"]
         recent = [p["amount_usd"] for p in good if within(p["paid_at"], days=90)]
-        f["M1"] = summary["amount_usd"] > 3 * max(recent) if recent else None
+        f["M1"] = cents(summary["amount_usd"]) > 3 * cents(max(recent)) if recent else None
         f["M2"] = all(p["shipping_address_id"] != summary["shipping_address_id"] for p in good)
         enough = sum(p["device_id"] == summary["device_id"] for p in good) >= 3
     f["C2"] = _and(None if first_seen is None else paid - first_seen >= timedelta(days=30), enough)
