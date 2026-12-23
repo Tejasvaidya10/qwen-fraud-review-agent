@@ -115,14 +115,18 @@ def unknown_that_matter(state, facts):
     return out
 
 
-def cited(state, facts, code):
-    """Evidence IDs behind the deciding facts, in the order they were seen."""
+def cited(state, facts, code, unknown):
+    """Evidence IDs behind the deciding facts, in the order they were seen.
+
+    A record that leaves an unknown fact open counts too. For example, a recent profile
+    change matters when the device record that would settle S2 is missing.
+    """
     deciding = [f for f in DECIDING[code] if facts[f] is not None
                 and (facts[f] or f == "C1" or code not in ONLY_TRUE)]
     meanings, ids = state.case["hidden"]["note_meanings"], []
     kinds = {"S3": "verified_denial", "C1": "verified_confirmation", "M4": "travel_confirmed"}
     wanted_notes = {kinds[f] for f in deciding if f in kinds}
-    wanted_tools = {t for f in deciding for t in c.SOURCES[f]}
+    wanted_tools = {t for f in (*deciding, *unknown) for t in c.SOURCES[f]}
     for tool, response in state.results.items():
         if tool not in wanted_tools or not state.usable(tool):
             continue
@@ -146,7 +150,7 @@ def recommend(rng, state, templates):
     return {
         "decision": decision,
         "reason_code": code,
-        "evidence_ids": cited(state, facts, code),
+        "evidence_ids": cited(state, facts, code, unknown),
         "unknown_facts": unknown,
         "conflicting_facts": [f for f in (*c.STRONG, "C1") if facts[f]] if code == "CONFLICTING_EVIDENCE" else [],
         "explanation": explain(rng, templates, code, facts, state.amount, unusable, unknown),

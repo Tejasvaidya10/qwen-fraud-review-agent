@@ -14,6 +14,7 @@ from data_gen import make, notes
 from data_gen.notes import Templates, TextError
 from evaluator import policy
 from evaluator.check_data import check_folder
+from evaluator.export_labels import critical_evidence
 
 LABEL = SimpleNamespace(derive_facts=policy.derive_facts, decide=policy.decide)
 
@@ -227,3 +228,14 @@ def test_an_explanation_that_fits_is_chosen(tmp_path):
         t.explanations["OVER_LIMIT"][name] = f"{name} " * 200
     with pytest.raises(TextError, match="every OVER_LIMIT explanation is over 400"):
         make.generate(tmp_path, t)
+
+
+def test_answers_cite_the_evidence_the_gate_expects(tmp_path):
+    for seed in (c.SEED, 3):
+        cases = make.generate(tmp_path, placeholder_templates(), seed=seed)
+        by_id = {x["case_summary"]["case_id"]: x for rows in cases.values() for x in rows}
+        for line in (tmp_path / "traces.jsonl").read_text().splitlines():
+            row = json.loads(line)
+            cited = set(json.loads(row["messages"][-1]["content"])["evidence_ids"])
+            needed = critical_evidence(by_id[row["case_id"]])
+            assert any(set(ids) <= cited for ids in needed), (row["case_id"], cited, needed)
