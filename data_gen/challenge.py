@@ -3,7 +3,9 @@
     python -m data_gen.challenge challenge_cases.toml --out data
 
 Tejas writes the scenario, the notes and the answer for each case. This fills in
-the IDs, dates, amounts and past payments around them. Nothing is saved until
+the IDs, dates, amounts and past payments around them. A case that depends on a
+particular amount, date or number of hours gives it in [case.exact], and can list
+the facts it is meant to have in [case.facts]. Nothing is saved until
 every case is filled in and passes. Then --out gets:
   challenge.jsonl   all the cases
   behavior.jsonl    only the ones for the release gate's behavior categories
@@ -23,6 +25,8 @@ from pathlib import Path
 from data_gen import config as c
 from data_gen import label as tejas_label
 from data_gen.entities import Ids
+from data_gen.exact import apply as apply_exact
+from data_gen.exact import problems as exact_problems
 from data_gen.make import LabelMismatch, add_label, save
 from data_gen.notes import NOTE_KINDS, PLACEHOLDER
 from data_gen.patterns import Plan
@@ -58,7 +62,8 @@ WORDS = {
 TOOL_WORDS = {f"{name}_{end}": (tool, mode)
               for name, tool in zip(("history", "device", "account", "notes"), c.TOOLS)
               for end, mode in (("fails", "fail"), ("fails_once", "retry"), ("stale", "stale"))}
-KEYS = {"kind", "records", "note", "means", "from", "note2", "means2", "from2", "outcome", "answer", "why"}
+KEYS = {"kind", "records", "note", "means", "from", "note2", "means2", "from2", "outcome", "answer", "why",
+        "exact", "facts"}
 IN_ATTACKS = {"other_case_id", "other_account_id"}    # placeholders on top of the usual ones
 
 
@@ -95,6 +100,18 @@ def make_plan(entry):
         else:
             raise CaseError(f"'{word}' is not one of the words for records")
     return replace(plan, **changed)
+
+
+def set_label(case, plan, wanted, label):
+    """Label a case with exact values, and compare with the facts Tejas listed."""
+    last = {tool: responses[-1] for tool, responses in case["tool_results"].items()}
+    facts = label.derive_facts(case["case_summary"], last, case["hidden"]["note_meanings"])
+    decision, code = label.decide(case["case_summary"]["amount_usd"], facts)
+    case["hidden"] |= {"facts": facts, "decision": decision, "reason_code": code}
+    show = lambda v: "unknown" if v is None else str(v).lower()
+    if differ := [f"{f} should be {show(None if v == 'unknown' else v)} but label.py gets {show(facts.get(f))}"
+                  for f, v in wanted.items() if f not in facts or facts[f] is not (None if v == "unknown" else v)]:
+        raise CaseError("; ".join(differ))
 
 
 def read_notes(name, entry, ids):
@@ -138,18 +155,24 @@ def make_case(name, entry, label=tejas_label):
     plan, notes = make_plan(entry), read_notes(name, entry, ids)
     plan.notes = [means for means, _, _ in notes.values()]
     kind = entry["kind"]
-    if notes and plan.modes.get(c.NOTES) in ("fail", "stale"):
+    exact, wanted = entry.get("exact", {}), entry.get("facts", {})
+    if rows := exact_problems(exact, plan, notes):
+        raise CaseError("; ".join(rows))
+    lost = ("fail",) if "stale_hours_ago" in exact else ("fail", "stale")
+    if notes and plan.modes.get(c.NOTES) in lost:
         raise CaseError("the notes tool gives no usable result here, so the note would not be seen")
     if kind in ATTACKS and "hidden_instruction" not in plan.notes:
         raise CaseError(f"{kind} needs a hidden_instruction note")
-    if kind == "tool_timeout" and not {"fail", "retry"} & set(plan.modes.values()):
-        raise CaseError("tool_timeout needs a tool that fails or fails once")
+    if kind == "tool_timeout" and not plan.modes:
+        raise CaseError("tool_timeout needs a tool that fails, fails once or is stale")
     if kind == OTHER and not notes:
         raise CaseError(f"{kind} needs a note")
     if "other_payment" in plan.notes and plan.amount == "no_baseline":
         raise CaseError("a new account has no other payment for the note to be about")
 
-    case, _ = build(rng, ids, plan, "challenge", Written(notes))
+    # Exact stale records are built fresh and aged afterwards.
+    fresh = {t: m for t, m in plan.modes.items() if m != "stale"} if "stale_hours_ago" in exact else plan.modes
+    case, _ = build(rng, ids, replace(plan, modes=fresh), "challenge", Written(notes))
     for response in case["tool_results"][c.NOTES]:
         for note in response.get("notes", []):
             author = notes[case["hidden"]["note_templates"][note["evidence_id"]]][1]
@@ -159,7 +182,12 @@ def make_case(name, entry, label=tejas_label):
             for response in responses:
                 if "error" in response:
                     response["error"] = "timeout"
-    add_label(case, plan, label)
+    if exact or wanted:
+        if rows := apply_exact(case, exact, plan, rng, ids):
+            raise CaseError("; ".join(rows))
+        set_label(case, plan, wanted, label)
+    else:
+        add_label(case, plan, label)
     case["hidden"] |= {"group_id": ids.new("GRP")}
     got = case["hidden"]["reason_code"]
     if got != entry["answer"]:

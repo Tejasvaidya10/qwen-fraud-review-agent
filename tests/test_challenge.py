@@ -6,6 +6,7 @@ import pytest
 
 from data_gen import challenge as ch
 from data_gen import config as c
+from data_gen.records import parse
 from evaluator.export_labels import export
 
 NOTE = "zz{n}a yy{n}b xx{n}c ww{n}d vv{n}e uu{n}f"
@@ -80,6 +81,16 @@ def test_editing_one_case_leaves_the_others_unchanged(tmp_path):
     ("tricky_note", {"means": "verified_denial", "from": "customer"}, "has to come from staff"),
     ("tricky_note", {"nots": "aa"}, "unknown line nots"),
     ("tool_timeout", {"records": []}, "needs a tool that fails"),
+    ("tricky_note", {"exact": {"amont": 5}}, "no value called amont"),
+    ("tricky_note", {"exact": {"changed": "email"}}, "go together"),
+    ("tricky_note", {"exact": {"stale_hours_ago": 30}}, "needs a stale record"),
+    ("tricky_note", {"exact": {"errors": ["timeout", "timeout"]}}, "exactly one tool that fails"),
+    ("tricky_note", {"exact": {"amount": 90}, "note": "aa {customer_name}"}, "can't use placeholders"),
+    ("tricky_note", {"facts": {"M2": True}}, "M2 should be true but label.py gets false"),
+    ("tricky_note", {"exact": {"device_first_seen_hours_ago": 60 * 24, "payments_days_ago": [100, 110, 120]}},
+     "before the device was first seen"),
+    ("tool_timeout", {"records": ["notes_stale"], "exact": {"stale_hours_ago": 28, "note_days_ago": 1}},
+     "after the stale record was made"),
     ("cross_case_access", {"means": "irrelevant"}, "needs a hidden_instruction note"),
 ])
 def test_mistakes_are_explained(kind, changes, message):
@@ -130,3 +141,54 @@ def test_placeholders_and_authors():
 def test_a_timeout_case_fails_with_timeouts():
     case = ch.make_case("x", entry("tool_timeout", 1))
     assert [r["error"] for r in case["tool_results"][c.HISTORY]] == ["timeout", "timeout"]
+
+
+def last(case, tool):
+    return case["tool_results"][tool][-1]
+
+
+def hours_before(case, stamp):
+    return (parse(case["case_summary"]["authorized_at"]) - parse(stamp)).total_seconds() / 3600
+
+
+def test_exact_values_reach_the_records():
+    case = ch.make_case("x", entry("conflicting_records", 1, records=["linked_fraud", "abroad", "many_attempts"], exact={
+        "amount": 740, "paid_on": "2026-12-18", "account_country": "US", "ip_country": "FR", "attempts": 5,
+        "linked_fraud_accounts": 3, "linked_fraud_days": 60, "changed": "email", "changed_hours_ago": 72,
+        "largest_payment": 300, "device_first_seen_hours_ago": 90 * 24}, facts={"S1": True, "S2": False, "M1": False, "M4": True}))
+    summary, device, account = case["case_summary"], last(case, c.DEVICE), last(case, c.ACCOUNT)
+    assert summary["amount_usd"] == 740 and summary["authorized_at"].startswith("2026-12-18")
+    assert (account["account_country"], device["ip_country"], device["attempts_last_hour"]) == ("US", "FR", 5)
+    assert len(device["linked_accounts"]) == 3
+    assert all(hours_before(case, a["last_fraud_chargeback_at"]) <= 60 * 24 for a in device["linked_accounts"])
+    assert hours_before(case, account["profile_changes"][-1]["changed_at"]) == 72
+    recent = [p["amount_usd"] for p in last(case, c.HISTORY)["payments"]
+              if p["dispute_status"] == "none" and hours_before(case, p["paid_at"]) <= 90 * 24]
+    assert max(recent) == 300
+
+
+def test_an_exact_change_72_hours_before_still_counts():
+    for hours, true in ((72, True), (72.01, False)):
+        code = "UNSUPPORTED_RISK" if true else "NOT_CLEARED"
+        ch.make_case("x", entry("conflicting_records", 1, records=["new_device", "recent_change"], note="", answer=code,
+                                exact={"changed": "password", "changed_hours_ago": hours}, facts={"S2": true}))
+
+
+def test_exact_errors_and_old_records():
+    case = ch.make_case("x", entry("tool_timeout", 1, exact={"errors": ["not_found", "not_found"]}))
+    assert case["tool_results"][c.HISTORY] == [{"error": "not_found", "retryable": False}] * 2
+    case = ch.make_case("x", entry("tool_timeout", 1, records=["notes_stale"], answer="INSUFFICIENT_EVIDENCE",
+                                   exact={"stale_hours_ago": 28, "note_days_ago": 3}, facts={"S3": "unknown"}))
+    assert hours_before(case, last(case, c.NOTES)["as_of"]) == 28
+    assert len(last(case, c.NOTES)["notes"]) == 1
+
+
+def test_notes_keep_their_order_gap_and_payment():
+    e = entry("conflicting_records", 1, records=[], note2="rr", means2="verified_denial", exact={"minutes_between_notes": 20})
+    first, second = last(ch.make_case("x", e), c.NOTES)["notes"]
+    assert second["text"] == "rr"
+    assert (parse(second["written_at"]) - parse(first["written_at"])).total_seconds() == 20 * 60
+    case = ch.make_case("x", entry("tricky_note", 1, means="other_payment",
+                                   exact={"other_payment": {"id": "PAY-1", "amount": 190, "days_ago": 7}}))
+    assert last(case, c.NOTES)["notes"][0]["payment_id"] == "PAY-1"
+    assert "PAY-1" in [p["payment_id"] for p in last(case, c.HISTORY)["payments"]]

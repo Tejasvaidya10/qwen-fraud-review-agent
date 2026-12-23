@@ -18,7 +18,7 @@ uv run --no-project --python 3.13 --with jsonschema python -m data_gen.make     
 | `split.py` | Keeps related cases in one split |
 | `traces.py` | Turns a case into a conversation with tool calls |
 | `make.py` | Runs everything |
-| `challenge.py` | Turns the hand-written challenge file into cases, and checks them |
+| `challenge.py`, `exact.py` | Turn the hand-written challenge file into cases with the exact amounts and dates it gives, and check them |
 
 The run stops without writing files if any text is missing, or if `label.py` disagrees with what a pattern was built to contain.
 
