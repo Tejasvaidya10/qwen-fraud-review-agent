@@ -81,6 +81,8 @@ def check_format(case, spec, rep):
         for key in ("note_meanings", "note_templates"):
             if set(case["hidden"][key]) != ids:
                 bad.append(f"hidden.{key} must have one entry for each note")
+        if case["hidden"]["true_outcome"] not in ("fraud", "legitimate"):
+            bad.append("hidden.true_outcome must be 'fraud' or 'legitimate'")
         if odd := set(case["hidden"]["note_meanings"].values()) - set(spec["note_meanings"]):
             bad.append(f"unknown note meaning {sorted(odd)}")
     for b in bad:
