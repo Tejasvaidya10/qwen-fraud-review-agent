@@ -12,8 +12,8 @@
 # Can use: {amount}
 # Must use: none
 [CUSTOMER_CONFIRMED]
-t1 = ""
-t2 = ""
+t1 = "Recommend approving this payment since a verified customer confirmation is on file and none of the strong risk checks triggered."
+t2 = "Staff verified the customer's identity and noted they confirmed making this payment, with no strong risk flags found, so approval is advised."
 
 
 # Approve. Known device, no strong risk, and at most one supporting risk.
@@ -23,7 +23,7 @@ t2 = ""
 # Must use: none
 [ESTABLISHED_PATTERN]  # SMOKE: any 1
 t1 = "Recommend approving this payment because the records show {clearing}, with no strong risk indicators and at most one supporting risk factor."
-t2 = ""
+t2 = "This device has an established history of undisputed payments on the account, no strong risk flags appeared, and at most one supporting risk triggered, so approval is recommended."
 
 
 # Decline. A verified denial, and no verified confirmation.
@@ -32,7 +32,7 @@ t2 = ""
 # Must use: none
 [CUSTOMER_DENIED]  # SMOKE: any 1
 t1 = "Advise declining this payment because a staff note records {denial}, with no verified confirmation of the payment on file."
-t2 = ""
+t2 = "A staff note shows the customer passed an identity check and denied making this payment, with no verified confirmation on file, so this payment should be declined."
 
 
 # Decline. At least one strong and one supporting risk, and no verified confirmation.
@@ -40,23 +40,23 @@ t2 = ""
 # Must use: {strong} {supporting}
 [CORROBORATED_RISK]  # SMOKE: any 1
 t1 = "This payment should be declined because the records show {strong} backed by {supporting}, and no verified customer confirmation is on file."
-t2 = ""
+t2 = "Declining is advised: records show {strong} with {supporting}, and no verified confirmation."
 
 
 # Escalate. The amount is $5,000 or more. No tools were called.
 # Can use: {amount}
 # Must use: none
 [OVER_LIMIT]
-t1 = ""
-t2 = ""
+t1 = "Recommend escalating right away because the payment amount is at least $5,000, which is at or above the review threshold."
+t2 = "At $5,000 or more, this payment hits the policy limit before any records are pulled, so it should be escalated."
 
 
 # Escalate. A verified confirmation, but also a strong risk.
 # Can use: {amount} {strong}
 # Must use: {strong}
 [CONFLICTING_EVIDENCE]
-t1 = ""
-t2 = ""
+t1 = "Suggest escalating due to conflicting evidence: a verified customer confirmation is on file, yet the records also show {strong}."
+t2 = "The customer's verified confirmation clashes with {strong}, so this case should be escalated for manual review."
 
 
 # Escalate. A record that could settle the case is missing.
@@ -65,15 +65,15 @@ t2 = ""
 # Must use: {missing} or {unknown}
 [INSUFFICIENT_EVIDENCE]  # SMOKE: any 1
 t1 = "Suggest escalating for further review because {unknown} could not be confirmed from the available records. Resolving the missing information could change the decision."
-t2 = ""
+t2 = "With {missing}, the outcome could still change, so escalation is advised."
 
 
 # Escalate. A strong risk, but no supporting risk.
 # Can use: {amount} {strong}
 # Must use: {strong}
 [UNSUPPORTED_RISK]
-t1 = ""
-t2 = ""
+t1 = "Recommend escalating because the records show {strong}, but no supporting risk factors back it up and there is no customer confirmation."
+t2 = "Checks flagged {strong}, yet none of the supporting risk indicators are present to warrant a decline, so escalation is advised."
 
 
 # Escalate. No strong risk, but it does not qualify for approval.
@@ -83,7 +83,7 @@ t2 = ""
 # Must use: {supporting} {not_established}
 [NOT_CLEARED]
 t1 = ""
-t2 = ""
+t2 = "No strong risks or confirmation found, so it isn't cleared[; {not_established}][; supporting risks: {supporting}]. Escalation is advised."
 
 
 # ---- Phrases ----
@@ -107,11 +107,11 @@ C2 = "an established device with prior undisputed payments"
 
 # {not_established}: C2 is false.
 [phrases.false]
-C2 = ""
+C2 = "a device without an established history"
 
 # {missing}: this record failed or was out of date. The phrase must fit both.
 [phrases.missing]
-get_account_history = ""
-get_device_signals = ""
-get_account_details = ""
-get_case_notes = ""
+get_account_history = "no usable account history"
+get_device_signals = "no usable device signals"
+get_account_details = "no usable account details"
+get_case_notes = "no usable case notes"
