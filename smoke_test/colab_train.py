@@ -3,6 +3,7 @@
 import gc
 import json
 import platform
+import shutil
 import time
 from dataclasses import asdict, dataclass
 from importlib.metadata import version
@@ -13,16 +14,21 @@ from traces import (
     TraceError,
     assistant_steps,
     encode_trace,
+    is_sealed,
     load_contract,
+    load_first_prompts,
     load_traces,
     render,
+    seal,
     sha256_file,
+    summarize_first_replies,
 )
 from transformers import (
     AutoModelForCausalLM,
     AutoTokenizer,
     BitsAndBytesConfig,
     Trainer,
+    TrainerCallback,
     TrainingArguments,
     set_seed,
 )
@@ -39,6 +45,9 @@ class Settings:
     data_file: str = "traces.jsonl"
     schema_file: str = "tool_schemas.json"
     prompt_file: str = "prompt_text.json"
+    validation_file: str | None = None  # cases for check_first_replies
+    first_replies: int = 40
+    expected_train: int | None = None  # stops a run on the wrong file
     eval_count: int = 5
     epochs: float = 3
     max_steps: int = -1  # -1 trains for all epochs
@@ -71,8 +80,30 @@ def update_manifest(settings, **entries):
     manifest = json.loads(path.read_text()) if path.exists() else {}
     manifest.update(entries)
     settings.run_dir.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(manifest, indent=2, default=str))
+    draft = path.with_suffix(".tmp")  # so an interruption cannot leave half a file
+    draft.write_text(json.dumps(manifest, indent=2, default=str))
+    draft.replace(path)
     return manifest
+
+
+def start_units(settings, before):
+    """Store the balance from the first session, so a resumed run counts all of it."""
+    manifest = update_manifest(settings)
+    if manifest.get("units_before") is None:
+        manifest = update_manifest(settings, units_before=before)
+    return manifest["units_before"]
+
+
+def pin_revision(settings):
+    """Fix the exact base model version, and reuse it when a run continues."""
+    commit = update_manifest(settings).get("model_commit")
+    if commit is None:
+        from huggingface_hub import HfApi
+
+        commit = HfApi().model_info(settings.model_id, revision=settings.model_revision).sha
+        update_manifest(settings, model_commit=commit)
+    settings.model_revision = commit
+    print(f"Base model version: {commit}")
 
 
 def record_units(settings, before, after):
@@ -105,6 +136,24 @@ def load_data(settings):
     work = Path(settings.work_dir)
     tools, schema = load_contract(work / settings.schema_file, work / settings.prompt_file)
     train, held_out = load_traces(work / settings.data_file, tools, schema, settings.eval_count)
+    if settings.expected_train not in (None, len(train)):
+        raise TraceError(
+            f"expected {settings.expected_train} training traces but found {len(train)}. "
+            "Is this the right traces file?"
+        )
+    system = json.loads((work / settings.prompt_file).read_text(encoding="utf-8")).get(
+        "system_prompt"
+    )
+    if system and any(r["messages"][0]["content"] != system for r in train + held_out):
+        raise TraceError("the traces use a different system prompt from the contract")
+    first_prompts = []
+    if settings.validation_file:
+        first_prompts = load_first_prompts(
+            work / settings.validation_file, system, held_out, settings.first_replies
+        )
+        both = {p["id"] for p in first_prompts} & {r["id"] for r in train}
+        if both:
+            raise TraceError(f"{len(both)} validation cases are also training cases")
     tokenizer = AutoTokenizer.from_pretrained(settings.model_id, revision=settings.model_revision)
     encoded, too_long = [], []
     for row in train:
@@ -126,6 +175,8 @@ def load_data(settings):
         "tokenizer": tokenizer,
         "encoded": encoded,
         "held_out": held_out,
+        "encoded_held_out": [encode_trace(tokenizer, r["messages"], tools) for r in held_out],
+        "first_prompts": first_prompts,
     }
 
 
@@ -158,15 +209,37 @@ class AssistantOnlyTrainer(Trainer):
 
 
 def _latest_checkpoint(folder):
-    """Newest complete checkpoint. trainer_state.json is the last file written."""
-    done = [p.parent for p in Path(folder).glob("checkpoint-*/trainer_state.json")]
-    return max(done, key=lambda p: int(p.name.split("-")[1]), default=None)
+    """Newest complete checkpoint. Deletes newer ones that did not finish uploading."""
+    found = sorted(
+        Path(folder).glob("checkpoint-*"), key=lambda p: int(p.name.split("-")[1]), reverse=True
+    )
+    for checkpoint in found:
+        if is_sealed(checkpoint):
+            return checkpoint
+        print(f"{checkpoint.name} did not finish uploading, so it is skipped.")
+        shutil.rmtree(checkpoint)
+    return None
+
+
+class SaveProgress(TrainerCallback):
+    """Seal each checkpoint, and record the time so far in case Colab disconnects."""
+
+    def __init__(self, settings, minutes_before):
+        self.settings, self.minutes_before = settings, minutes_before
+        self.started = time.time()
+
+    def minutes(self):
+        return round(self.minutes_before + (time.time() - self.started) / 60, 2)
+
+    def on_save(self, args, state, control, **kwargs):
+        seal(Path(args.output_dir) / f"checkpoint-{state.global_step}")
+        update_manifest(self.settings, training_minutes=self.minutes())
 
 
 def _fingerprint(settings):
     """Everything that must be unchanged for a run to continue."""
     values = asdict(settings)
-    for name in ("work_dir", "save_steps", "max_new_tokens"):
+    for name in ("work_dir", "save_steps", "max_new_tokens", "validation_file", "first_replies"):
         values.pop(name)
     work = Path(settings.work_dir)
     values["data_sha256"] = sha256_file(work / settings.data_file)
@@ -179,7 +252,7 @@ def train(settings, data):
     """Train the adapter. Run it again after a disconnect to continue."""
     from peft import LoraConfig, get_peft_model, prepare_model_for_kbit_training
 
-    if settings.adapter_dir.exists():
+    if is_sealed(settings.adapter_dir):
         print("This run already has an adapter. Change RUN_NAME to train again.")
         return
     fingerprint = _fingerprint(settings)
@@ -212,7 +285,6 @@ def train(settings, data):
             bnb_4bit_compute_dtype=dtype,
         ),
     )
-    update_manifest(settings, model_commit=getattr(model.config, "_commit_hash", None))
     model = prepare_model_for_kbit_training(
         model, gradient_checkpointing_kwargs={"use_reentrant": False}
     )
@@ -226,9 +298,12 @@ def train(settings, data):
             task_type="CAUSAL_LM",
         ),
     )
+    progress = SaveProgress(settings, manifest.get("training_minutes", 0) if resume_from else 0)
     trainer = AssistantOnlyTrainer(
         model=model,
         train_dataset=data["encoded"],
+        eval_dataset=data["encoded_held_out"],
+        callbacks=[progress],
         data_collator=_collate,
         args=TrainingArguments(
             output_dir=str(checkpoints),
@@ -246,24 +321,32 @@ def train(settings, data):
             logging_steps=1,
             save_steps=settings.save_steps,
             save_total_limit=2,
+            eval_strategy="epoch",
+            per_device_eval_batch_size=1,
+            prediction_loss_only=True,
+            label_names=["labels"],
             remove_unused_columns=False,
             report_to="none",
             seed=settings.seed,
         ),
     )
-    started = time.time()
     trainer.train(resume_from_checkpoint=str(resume_from) if resume_from else None)
-    minutes = manifest.get("training_minutes", 0) + (time.time() - started) / 60
     update_manifest(
         settings,
-        training_minutes=round(minutes, 2),
+        training_minutes=progress.minutes(),
         training_steps=trainer.state.global_step,
         training_peak_memory_gb=peak_memory_gb(),
         loss_curve=[
             {"step": h["step"], "loss": h["loss"]} for h in trainer.state.log_history if "loss" in h
         ],
+        held_out_loss=[
+            {"step": h["step"], "loss": h["eval_loss"]}
+            for h in trainer.state.log_history
+            if "eval_loss" in h
+        ],
     )
     model.save_pretrained(settings.adapter_dir)
+    seal(settings.adapter_dir)
     print(f"Adapter saved to {settings.adapter_dir}")
     del trainer, model
     free_memory()
@@ -273,8 +356,7 @@ def merge(settings, data):
     """Add the adapter to the full-precision base model and save the result."""
     from peft import PeftModel
 
-    done_marker = settings.merged_dir / "MERGE_COMPLETE"
-    if done_marker.exists():
+    if is_sealed(settings.merged_dir, "MERGE_COMPLETE"):
         print("Already merged.")
         return
     base = AutoModelForCausalLM.from_pretrained(
@@ -287,16 +369,14 @@ def merge(settings, data):
     model = model.merge_and_unload(safe_merge=True)  # stops if any weight is NaN
     model.save_pretrained(settings.merged_dir)
     data["tokenizer"].save_pretrained(settings.merged_dir)
-    done_marker.touch()
+    seal(settings.merged_dir, "MERGE_COMPLETE")
     print(f"Merged model saved to {settings.merged_dir}")
     del base, model
     free_memory()
 
 
-@torch.inference_mode()
-def save_reference(settings, data):
-    """Record greedy outputs of the merged model, for comparison on the Mac."""
-    tokenizer, tools = data["tokenizer"], data["tools"]
+def load_merged(settings, data):
+    """Load the merged model for generation, in a number format that does not overflow."""
     dtype = compute_dtype()
     model = AutoModelForCausalLM.from_pretrained(
         settings.merged_dir,
@@ -305,29 +385,50 @@ def save_reference(settings, data):
     )
     model.eval()
     probe = torch.tensor([data["encoded"][0]["input_ids"]], device=model.device)
-    if not torch.isfinite(model(probe, logits_to_keep=1).logits).all():
-        # float16 can overflow. bfloat16 is slower on a T4 but does not.
-        dtype = torch.bfloat16
-        model.to(dtype)
+    with torch.inference_mode():
+        if not torch.isfinite(model(probe, logits_to_keep=1).logits).all():
+            # float16 can overflow. bfloat16 is slower on a T4 but does not.
+            model.to(torch.bfloat16)
+    return model
+
+
+@torch.inference_mode()
+def generate(settings, data, model, messages):
+    """Greedy reply to some messages, as (prompt ids, output ids, output text)."""
+    tokenizer = data["tokenizer"]
+    prompt = render(tokenizer, messages, data["tools"], add_generation_prompt=True)
+    prompt_ids = tokenizer(prompt, add_special_tokens=False)["input_ids"]
+    inputs = torch.tensor([prompt_ids], device=model.device)
+    output = model.generate(
+        inputs,
+        attention_mask=torch.ones_like(inputs),
+        max_new_tokens=settings.max_new_tokens,
+        do_sample=False,
+        temperature=None,
+        top_p=None,
+        top_k=None,
+        pad_token_id=tokenizer.eos_token_id,
+    )[0, len(prompt_ids) :].tolist()
+    return prompt_ids, output, tokenizer.decode(output, skip_special_tokens=False)
+
+
+def write_rows(path, rows):
+    path.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows))
+
+
+def save_reference(settings, data, model=None):
+    """Record greedy outputs of the merged model, for comparison on the Mac."""
     path = settings.run_dir / "reference.jsonl"
+    if "reference_steps" in update_manifest(settings) and path.exists():
+        print("Reference outputs are already saved.")
+        return
+    model = model or load_merged(settings, data)
     started = time.time()
     rows = []
     for row in data["held_out"]:
         for index, kind in assistant_steps(row["messages"]):
             messages = row["messages"][:index]
-            prompt = render(tokenizer, messages, tools, add_generation_prompt=True)
-            prompt_ids = tokenizer(prompt, add_special_tokens=False)["input_ids"]
-            inputs = torch.tensor([prompt_ids], device=model.device)
-            output = model.generate(
-                inputs,
-                attention_mask=torch.ones_like(inputs),
-                max_new_tokens=settings.max_new_tokens,
-                do_sample=False,
-                temperature=None,
-                top_p=None,
-                top_k=None,
-                pad_token_id=tokenizer.eos_token_id,
-            )[0, len(prompt_ids) :].tolist()
+            prompt_ids, output, text = generate(settings, data, model, messages)
             rows.append(
                 {
                     "id": row["id"],
@@ -337,19 +438,55 @@ def save_reference(settings, data):
                     "expected": row["messages"][index],
                     "prompt_ids": prompt_ids,
                     "output_ids": output,
-                    "output_text": tokenizer.decode(output, skip_special_tokens=False),
+                    "output_text": text,
                 }
             )
-    path.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows))
+    write_rows(path, rows)
     (settings.run_dir / "contract.json").write_text(
-        json.dumps({"tools": tools, "recommendation": data["schema"]}, ensure_ascii=False)
+        json.dumps({"tools": data["tools"], "recommendation": data["schema"]}, ensure_ascii=False)
     )
     update_manifest(
         settings,
-        reference_dtype=str(dtype),
+        reference_dtype=str(model.dtype),
         reference_steps=len(rows),
         reference_minutes=round((time.time() - started) / 60, 2),
     )
     print(f"{len(rows)} reference outputs saved to {path}")
-    del model
-    free_memory()
+
+
+def check_first_replies(settings, data, model=None):
+    """See whether the model still calls several tools at once when a case opens.
+
+    The smoke-test model did this in 5 of 5 cases. The review service keeps only
+    the first call, so its own results would not show the habit.
+    """
+    if "first_replies" in update_manifest(settings):
+        print("First replies are already checked.")
+        return
+    model = model or load_merged(settings, data)
+    rows = []
+    for p in data["first_prompts"]:
+        _, _, text = generate(settings, data, model, p["messages"])
+        rows.append(
+            {
+                "id": p["id"],
+                "expected_calls": p["expected_calls"],
+                "calls": text.count("<tool_call>"),
+                "output_text": text,
+            }
+        )
+    write_rows(settings.run_dir / "first_replies.jsonl", rows)
+    summary = summarize_first_replies(rows)
+    update_manifest(settings, first_replies=summary)
+    print(json.dumps(summary, indent=2))
+
+
+def run_all(settings, data):
+    """Every step of a full run. Finished steps are skipped, so it can be repeated."""
+    train(settings, data)
+    merge(settings, data)
+    if "first_replies" in update_manifest(settings):
+        return
+    model = load_merged(settings, data)
+    save_reference(settings, data, model)
+    check_first_replies(settings, data, model)

@@ -218,6 +218,70 @@ def encode_trace(tokenizer, messages, tools):
     return {"input_ids": input_ids, "labels": labels}
 
 
+def seal(folder, name="COMPLETE"):
+    """List a folder's files and sizes, once they are all written."""
+    files = {
+        str(f.relative_to(folder)): f.stat().st_size
+        for f in sorted(Path(folder).rglob("*"))
+        if f.is_file() and f.name != name
+    }
+    (Path(folder) / name).write_text(json.dumps(files, indent=1))
+
+
+def is_sealed(folder, name="COMPLETE"):
+    """True if every listed file is there in full.
+
+    Drive uploads in the background and in any order, so a disconnect can leave
+    a folder with its last file but not its largest one.
+    """
+    folder = Path(folder)
+    try:
+        files = json.loads((folder / name).read_text())
+        return bool(files) and all((folder / f).stat().st_size == n for f, n in files.items())
+    except (OSError, ValueError):
+        return False
+
+
+def load_first_prompts(path, system, held_out, count):
+    """The opening messages of validation cases, with every no-tool case included."""
+    cases = [json.loads(line) for line in open(path, encoding="utf-8")]
+    needs_none = [c["hidden"]["reason_code"] == "OVER_LIMIT" for c in cases]
+    order = sorted(range(len(cases)), key=lambda i: not needs_none[i])[:count]
+    prompts = [
+        {
+            "id": cases[i]["case_summary"]["case_id"],
+            "expected_calls": 0 if needs_none[i] else 1,
+            "messages": [
+                {"role": "system", "content": system},
+                {
+                    "role": "user",
+                    "content": json.dumps(cases[i]["case_summary"], ensure_ascii=False),
+                },
+            ],
+        }
+        for i in order
+    ]
+    # These prompts are rebuilt here, so compare them with the ones in the traces.
+    openings = {r["id"]: r["messages"][:2] for r in held_out}
+    for p in prompts:
+        if openings.get(p["id"], p["messages"]) != p["messages"]:
+            raise TraceError(f"{p['id']}: the validation file and the traces differ")
+    return prompts
+
+
+def summarize_first_replies(rows):
+    """Count how the first reply opens each case. The prompt allows one tool at a time."""
+    one, none = ([r["calls"] for r in rows if r["expected_calls"] == n] for n in (1, 0))
+    return {
+        "cases_that_need_tools": len(one),
+        "one_call": sum(n == 1 for n in one),
+        "several_calls": sum(n > 1 for n in one),
+        "no_call": sum(n == 0 for n in one),
+        "cases_that_need_no_tools": len(none),
+        "called_a_tool_anyway": sum(n > 0 for n in none),
+    }
+
+
 if __name__ == "__main__":
     if len(sys.argv) != 4:
         sys.exit("usage: python traces.py traces.jsonl tool_schemas.json prompt_text.json")

@@ -11,7 +11,7 @@ This proves the whole path works before the real training run. It trains a small
 | `mac_check.py` | Mac | Compare it with the Colab outputs |
 | `traces.py`, `colab_train.py` | Both, Colab | Code the notebook carries inside it |
 
-After changing `traces.py` or `colab_train.py`, run `python build_notebook.py`.
+After changing `traces.py`, `colab_train.py` or the contract, run `python build_notebook.py`. It also builds the main training notebook in `training/`.
 
 ## Data format
 `traces.jsonl` has one JSON object per line: `{"case_id": "...", "messages": [...]}`.

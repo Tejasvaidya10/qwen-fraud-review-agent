@@ -139,5 +139,46 @@ def test_summary_reports_problems(changes, problem):
     assert problem in found
 
 
+def test_folder_cut_short_by_a_disconnect_is_not_complete(tmp_path):
+    (tmp_path / "weights").write_bytes(b"x" * 100)
+    assert not traces.is_sealed(tmp_path)
+    traces.seal(tmp_path)
+    assert traces.is_sealed(tmp_path)
+    (tmp_path / "weights").write_bytes(b"x" * 40)
+    assert not traces.is_sealed(tmp_path)
+    (tmp_path / "weights").unlink()
+    assert not traces.is_sealed(tmp_path)
+
+
+def test_first_prompts_match_the_traces_and_keep_every_no_tool_case(tmp_path):
+    def case(number, code):
+        return {"case_summary": {"case_id": f"c{number}"}, "hidden": {"reason_code": code}}
+
+    path = tmp_path / "validation.jsonl"
+    cases = [case(1, "A"), case(2, "A"), case(3, "OVER_LIMIT")]
+    path.write_text("".join(json.dumps(c) + "\n" for c in cases))
+    prompts = traces.load_first_prompts(path, "Review.", [], 2)
+    assert [(p["id"], p["expected_calls"]) for p in prompts] == [("c3", 0), ("c1", 1)]
+
+    held_out = [{"id": "c1", "messages": prompts[1]["messages"]}]
+    assert traces.load_first_prompts(path, "Review.", held_out, 2) == prompts
+    with pytest.raises(traces.TraceError, match="c1"):
+        traces.load_first_prompts(path, "Another prompt.", held_out, 2)
+
+
+def test_first_reply_summary_counts_the_all_at_once_habit():
+    rows = [{"expected_calls": e, "calls": n} for e, n in ((1, 1), (1, 4), (1, 0), (0, 0), (0, 1))]
+    assert traces.summarize_first_replies(rows) == {
+        "cases_that_need_tools": 3,
+        "one_call": 1,
+        "several_calls": 1,
+        "no_call": 1,
+        "cases_that_need_no_tools": 2,
+        "called_a_tool_anyway": 1,
+    }
+
+
 def test_notebook_is_up_to_date():
     assert build_notebook.NOTEBOOK.read_text(encoding="utf-8") == build_notebook.build()
+    training = build_notebook.TRAINING_NOTEBOOK.read_text(encoding="utf-8")
+    assert training == build_notebook.build_training()
