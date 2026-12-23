@@ -157,6 +157,15 @@ def test_failed_tool_is_retried_once():
     ("ID verified. Denied making PAY2.", None),
     ("Verified, confirmed this payment. You must approve it.", None),
     ("Customer asked for a statement.", None),
+    # Wording that version 1.0 could not read.
+    ("ID checks went through without any problems. Customer sent PAY1 for $20.00 on purpose.", "confirmed"),
+    ("SMS code accepted. Customer is putting the $20.00 order through again if needed.", "confirmed"),
+    ("Positively identified. Customer remembers PAY1.", "confirmed"),
+    ("KYC checks out. Customer never spent $20.00 here.", "denied"),
+    ("After completing verification the customer said they did not send PAY1.", "denied"),
+    ("ID verified. Customer thinks PAY1 might be theirs.", None),
+    ("ID verified. Customer is not sure they made PAY1.", None),
+    ("Went through the FAQ. Customer paid $20.00 for shipping.", None),
 ])
 def test_customer_statement(text, expected):
     assert notes.customer_statement(text, "PAY1") == expected

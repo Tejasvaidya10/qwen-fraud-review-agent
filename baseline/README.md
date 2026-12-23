@@ -27,6 +27,7 @@ With notes unread, any staff note about the payment leaves the customer's statem
 
 - The labels come from the same written rules, so the baseline should be right wherever the deciding facts are in structured fields. A language model can only beat it on cases that turn on note text.
 - Pick the stronger mode on validation data and report it as the rules baseline. Report the other one beside it.
+- The patterns were widened on the training notes and then the validation notes (version 1.1.0). Only the holdout and challenge scores show how well they read new wording.
 - Tune the patterns on training and validation notes only. Raise `RULES_VERSION` after a change, and stop changing them before the holdout is used.
 - `latency_ms` is the time the rules take on stored tool responses. It leaves out tool delays.
 
@@ -41,6 +42,8 @@ pip install -r gate/requirements.txt
 PYTHONPATH=gate python -m comparison.compare labels.jsonl \
     rules=rules-keywords.jsonl prompted=prompted.jsonl tuned=tuned.jsonl
 ```
+
+For tables and charts, see `comparison/README.md`.
 
 ## Tests
 

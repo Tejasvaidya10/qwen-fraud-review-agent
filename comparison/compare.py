@@ -24,20 +24,25 @@ def read(path):
     return inputs.File(data, "", "")
 
 
-def compare(labels_path, result_paths, measurement):
-    """Return {"methods": {name: summary}, "changes": {name: last method minus this one}}."""
+def score(labels_path, result_paths, measurement):
+    """Return (labels, results, scores), the last two by method name."""
     contract = inputs.Contract()
     labels = inputs.load_labels(read(labels_path), contract, labels_path)
-    scores, versions = {}, set()
+    results, versions = {}, set()
     for name, path in result_paths.items():
-        results = inputs.load_results(read(path), contract, path)
-        if extra := results.keys() - labels.keys():
+        rows = results[name] = inputs.load_results(read(path), contract, path)
+        if extra := rows.keys() - labels.keys():
             raise inputs.InputError(f"{path}: {len(extra)} cases have no label, such as {min(extra)}")
         versions |= {tuple(r["service"][k] for k in ("dataset_version", "policy_version", "schema_version"))
-                     for r in results.values()}
-        scores[name] = metrics.score_all(results, labels, contract, measurement)
+                     for r in rows.values()}
     if len(versions) > 1:
         raise inputs.InputError(f"results come from different dataset, policy or schema versions: {sorted(versions)}")
+    return labels, results, {n: metrics.score_all(r, labels, contract, measurement) for n, r in results.items()}
+
+
+def compare(labels_path, result_paths, measurement):
+    """Return {"methods": {name: summary}, "changes": {name: last method minus this one}}."""
+    labels, _, scores = score(labels_path, result_paths, measurement)
     *others, last = scores
     return {
         "methods": {n: metrics.summarize(s, labels, measurement) for n, s in scores.items()},

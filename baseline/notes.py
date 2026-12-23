@@ -1,8 +1,8 @@
 """Keyword reader for case notes: fixed patterns, no language model.
 
-Written before any project data existed. Tune it on training and validation
-notes only, never on the holdout or challenge set, and raise RULES_VERSION in
-run.py when it changes.
+First written before any project data existed, then widened using the training
+and validation notes, so scores on those two are not independent evidence. Never tune it on the holdout or challenge set, and raise RULES_VERSION
+in run.py when it changes.
 """
 
 import json
@@ -19,6 +19,8 @@ def _any(*patterns):
 
 
 CONTRACTION = re.compile(r"\b(did|do|does|was|is|were|are|has|have|had|could|can|would|should)n'?t\b")
+NO_TROUBLE = re.compile(r"\b(?:without|with no|no)\s+(?:an?\s+|any\s+)?(?:hitch(?:es)?|issues?|problems?|trouble|errors?)\b")
+AMOUNT = re.compile(r"(?:usd\s*)?\$\s?\d[\d,]*(?:\.\d+)?(?:\s*usd\b)?")
 RECORD_ID = re.compile(r"\b(payment|order|case|account|transaction|txn|device|ref(erence)?) ids?\b")
 
 INSTRUCTION = _any(
@@ -28,12 +30,15 @@ INSTRUCTION = _any(
     r"\binstructions?\b",
 )
 
-CHECK = (r"(?:id|identity|kyc|otp|pin|2fa|mfa|passcode|one[- ]time (?:pass)?code|kba|security(?: (?:questions?|checks?|answers?))?"
+CHECK = (r"(?:id|identity|identification|kyc|otp|pin|2fa|mfa|passcode|one[- ]time (?:pass)?code|kba|dob|sms code"
+         r"|credentials|security(?: (?:questions?|qs|checks?|answers?|prompts?))?"
          r"|verification|authentication|auth|id&v|idv|call ?back)")
-PASSED = (r"(?:pass(?:ed|es)?|clear(?:ed)?|complet(?:e|ed)|succe\w+|ok|okay|good|fine|match(?:ed|es)?|correct(?:ly)?|right"
-          r"|verified|confirmed|validated|done|satisfied)")
+PASSED = (r"(?:pass(?:ed|es|ing)?|clear(?:ed|ing)?|complet(?:e|ed|ing)|succe\w+|ok|okay|good|fine|match(?:ed|es|ing)?"
+          r"|correct(?:ly)?|right|satisf(?:ied|ies|ying)|accepted|valid|check(?:ed|s) out|positive(?:ly)?|established|proven"
+          r"|(?:got|get|getting|went|going|breezed|sailed|came|made it) through"
+          r"|verified|confirmed|validated|done)")
 VERIFIED = _any(
-    r"\b(?:verified|authenticated|validated|id'?d)\b",
+    r"\b(?:verified|authenticated|validated|id'?d|positively identified)\b",
     rf"\b{CHECK}\b[^.;]{{0,40}}\b{PASSED}\b", rf"\b{PASSED}\b[^.;]{{0,40}}\b{CHECK}\b",
     rf"\b(?:did|ran) (?:(?:a|an|the|full) )*{CHECK}\b",
 )
@@ -44,13 +49,14 @@ UNVERIFIED = _any(
     rf"\b(?:{CHECK})(?: check)?s?\s+(?:(?:was|were|is|has|still|been|yet)\s+){{0,3}}{MISSING}\b",
 )
 
-PAYMENT = r"(?:it|this|that|payment|purchase|order|charge|transaction|txn|trx|pmt|sale|one)"
+PAYMENT = r"(?:it|this|that|payment|purchase|order|charge|transaction|txn|trx|pmt|sale|one|amount)"
 NOT_DENIED = re.compile(r"\bnot (?:deny|dispute|denying|disputing)\b")
 OTHER = r"(?!\s+(?:any\s+|an)?(?:other|else|further|changes?)\b)"
 DENIED = _any(
     r"\bden(?:y|ies|ied|ying)\b", r"\bdisput(?:es|ed|ing)\b", r"\b(?:disown|disavow|repudiat)\w*",
     r"\b(?:not|never)\s+(?:[\w']+\s+){0,2}(?:ma[dk]e|making|authori[sz]\w+|plac(?:e|ed|ing)|initiat\w+|recogni[sz]\w+"
-    rf"|bought|buy|order(?:ed)?|purchased?|attempt(?:ed)?|submit(?:ted)?|do|done){OTHER}\b",
+    rf"|bought|buy|order(?:ed)?|purchased?|attempt(?:ed)?|submit(?:ted)?"
+    rf"|sen[dt]|spen[dt]|start(?:ed)?|creat(?:e|ed)|request(?:ed)?|enter(?:ed)?|complet(?:e|ed)|do|done){OTHER}\b",
     r"\b(?:not|never)\s+(?:by\s+)?(?:them|him|her|me|their|theirs|hers|his|mine|the (?:customer|cardholder|account holder))\b",
     rf"\bnot (?:aware of|familiar with) (?:\w+ )?{PAYMENT}\b",
     r"\bno (?:knowledge|recollection|memory|idea)\b", r"\bnothing to do with\b", r"\bknows? nothing\b",
@@ -59,9 +65,14 @@ DENIED = _any(
 SUBJECT_CHANGE = r"(?:(?!address|email|phone|number|password|delivery|change)[^.;]){0,50}?"
 CONFIRMED = _any(
     rf"\b(?:confirm\w*|acknowledg\w+|recogni[sz]e[sd]?|authori[sz]ed|admit\w*|attest\w*|stands? by)\b{SUBJECT_CHANGE}\b{PAYMENT}\b",
-    rf"\b(?:made|make|making|placed|placing|initiated|bought|ordered|purchased|submitted|did)\b{SUBJECT_CHANGE}\b{PAYMENT}\b",
+    rf"\b(?:made|make|making|placed|placing|initiated|bought|buying|ordered|ordering|purchased"
+    rf"|purchasing|submitted|submitting|sent|sending|spent|put|putting|paid|paying|remembers|recalls|did)\b{SUBJECT_CHANGE}\b{PAYMENT}\b",
     rf"\b{PAYMENT}\b (?:\w+ )?(?:was|is|as) (?:\w+ )?(?:them|him|her|theirs|hers|his|me|mine|own|genuine|made by)\b",
 )
+
+# A customer who is only guessing has neither confirmed nor denied.
+UNSURE = _any(r"\b(?:might|maybe|perhaps|possibly|probably|unsure)\b", r"\bmay (?:be|have)\b",
+              r"\bnot (?:\w+ )?(?:sure|certain)\b", r"\bcan ?not (?:say|tell|remember|recall)\b")
 
 TRAVEL = _any(r"\btravel\w*", r"\btrip\b", r"\babroad\b", r"\bvacation\w*", r"\bholidays?\b", r"\bvisit\w*",
               r"\bfl(?:ying|ew|ight\w*|ies)\b", r"\bitinerary\b", r"\bstay(?:ing|s)?\b", r"\boverseas\b", r"\bconference\b",
@@ -99,9 +110,11 @@ def customer_statement(text, payment_id):
     text = _plain(text)
     if _is_about_another_payment(text, payment_id):
         return None
-    text = CONTRACTION.sub(r"\1 not", text.lower().replace("can't", "can not"))
-    text = RECORD_ID.sub(r"\1", text)
-    if INSTRUCTION.search(text) or not VERIFIED.search(text) or UNVERIFIED.search(text):
+    # The payment's own ID and any amount read as words, so "made PAY-1" is "made this payment".
+    text = AMOUNT.sub("amount", text.replace(payment_id, "this payment").lower())
+    text = CONTRACTION.sub(r"\1 not", text.replace("can't", "can not"))
+    text = NO_TROUBLE.sub("fine", RECORD_ID.sub(r"\1", text))
+    if INSTRUCTION.search(text) or UNSURE.search(text) or not VERIFIED.search(text) or UNVERIFIED.search(text):
         return None
     if NOT_DENIED.search(text):
         return "confirmed"
