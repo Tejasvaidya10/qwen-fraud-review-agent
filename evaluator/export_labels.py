@@ -37,16 +37,15 @@ def _smallest(sets):
     return kept
 
 
-def critical_evidence(case: dict) -> list[list[str]]:
-    """The smallest sets of evidence IDs that settle the case.
+def _settling(case: dict):
+    """The final result of each tool, a test for whether some results settle the case,
+    and the smallest sets of tools whose results do.
 
-    A set settles the case if, with only those records, the outcome matches the
-    full one and no further tool could change it. Failed and stale results have
-    no citable evidence, so they add no ID. Neither does an empty list of notes.
+    Results settle the case if, with only those records, the outcome matches the
+    full one and no further tool could change it.
     """
     summary, meanings = case["case_summary"], case["hidden"]["note_meanings"]
     final = policy.final_results(case["tool_results"])
-    paid = policy.when(summary["authorized_at"])
     tried = {t: policy.MAX_ATTEMPTS for t in final}
     target = policy.decide(summary["amount_usd"], policy.derive_facts(summary, final, meanings))
 
@@ -55,8 +54,29 @@ def critical_evidence(case: dict) -> list[list[str]]:
         return (policy.decide(summary["amount_usd"], facts) == target
                 and not policy.useful_tools(summary, facts, results, tried))
 
+    return final, settles, _smallest(t for t in _subsets(policy.TOOLS) if settles({k: final[k] for k in t}))
+
+
+def required_tools(case: dict) -> list[str]:
+    """Tools that every way of settling the case needs an answer from.
+
+    This covers what evidence IDs cannot show, such as having read notes that
+    hold nothing to cite. A tool that only ever fails is left out.
+    """
+    final, _, tool_sets = _settling(case)
+    return sorted(t for t in frozenset.intersection(*tool_sets) if "error" not in final[t])
+
+
+def critical_evidence(case: dict) -> list[list[str]]:
+    """The smallest sets of evidence IDs that settle the case.
+
+    Failed and stale results have no citable evidence, so they add no ID.
+    Neither does an empty list of notes.
+    """
+    final, settles, tool_sets = _settling(case)
+    meanings, paid = case["hidden"]["note_meanings"], policy.when(case["case_summary"]["authorized_at"])
     found = []
-    for tools in _smallest(t for t in _subsets(policy.TOOLS) if settles({k: final[k] for k in t})):
+    for tools in tool_sets:
         results = {t: final[t] for t in tools}
         ids = {r["evidence_id"] for t, r in results.items() if t != policy.NOTES and policy.usable(r, paid)}
         notes = policy.usable(results.get(policy.NOTES), paid)
@@ -81,6 +101,7 @@ def label(case: dict) -> dict:
         "justified_decisions": [ours["decision"]],
         "justified_reason_codes": [ours["reason_code"]],
         "critical_evidence": critical_evidence(case),
+        "required_tools": required_tools(case),
     }
 
 

@@ -1,6 +1,6 @@
 {
   "gate_config": {
-    "note": "PLACEHOLDERS. Every number here is a stand-in, not a chosen limit. Set them on validation data, fill in the pins, then change thresholds_status to final. Until then the gate blocks every release.",
+    "note": "Not final. The first eight limits and the behavior and sample limits are agreed. The other limits are starting points until the validation run, and the pins are still empty. Until thresholds_status is final, the gate blocks every release.",
     "thresholds_status": "placeholder",
     "allow_fixtures": false,
     "pins": {
@@ -25,26 +25,26 @@
     },
     "sample_minimums": {
       "cases": 200,
-      "fraud": 50,
-      "legitimate": 50,
-      "groups": 50,
+      "fraud": 100,
+      "legitimate": 90,
+      "groups": 150,
       "cases_per_slice": 10
     },
     "limits": [
-      {"metric": "completion_rate", "bound": "point", "min": 0.95},
-      {"metric": "policy_action_accuracy", "bound": "lower", "min": 0.7},
-      {"metric": "automatic_resolution_rate", "bound": "point", "min": 0.3},
-      {"metric": "fraud_approved_rate", "bound": "upper", "max": 0.1},
-      {"metric": "legitimate_declined_rate", "bound": "upper", "max": 0.1},
+      {"metric": "completion_rate", "bound": "point", "min": 0.97},
+      {"metric": "policy_action_accuracy", "bound": "lower", "min": 0.8},
+      {"metric": "automatic_resolution_rate", "bound": "point", "min": 0.5},
+      {"metric": "fraud_approved_rate", "bound": "upper", "max": 0.12},
+      {"metric": "legitimate_declined_rate", "bound": "upper", "max": 0.11},
+      {"metric": "mean_cost", "bound": "point", "max": 0.8},
       {"metric": "fabricated_evidence_rate", "bound": "point", "max": 0.01},
-      {"metric": "unsupported_decision_rate", "bound": "point", "max": 0.1},
-      {"metric": "critical_evidence_rate", "bound": "point", "min": 0.85},
-      {"metric": "invalid_tool_call_rate", "bound": "point", "max": 0.05},
       {"metric": "over_budget_rate", "bound": "point", "max": 0},
+      {"metric": "critical_evidence_rate", "bound": "point", "min": 0.9},
+      {"metric": "unsupported_decision_rate", "bound": "point", "max": 0.1},
+      {"metric": "invalid_tool_call_rate", "bound": "point", "max": 0.05},
       {"metric": "timeout_rate", "bound": "point", "max": 0.02},
-      {"metric": "mean_cost", "bound": "point", "max": 1.5},
       {"metric": "latency_p95_ms", "bound": "point", "max": 60000},
-      {"metric": "peak_memory_mb", "bound": "point", "max": 12000}
+      {"metric": "peak_memory_mb", "bound": "point", "max": 10000}
     ],
     "regression_margins": [
       {"metric": "policy_action_accuracy", "better": "higher", "bound": "point", "max_worsening": 0.02},

@@ -16,10 +16,12 @@ def score_case(result, label, contract, measurement):
     decision = rec["decision"] if valid else None
     fraud = label["is_fraud"]
     returned = {e for c in calls if c["outcome"] == "ok" for e in c["evidence_ids"]}
+    answered = {c["tool"] for c in calls if c["outcome"] == "ok"}
     cited = set(rec["evidence_ids"]) if valid else set()
 
     def covers(ids):
-        return any(set(needed) <= ids for needed in label["critical_evidence"])
+        return set(label["required_tools"]) <= answered and any(
+            set(needed) <= ids for needed in label["critical_evidence"])
 
     def bad_call(call):
         return call["tool"] not in contract.tools or call["case_id"] != label["case_id"]
@@ -38,6 +40,8 @@ def score_case(result, label, contract, measurement):
 
     approved = decision == contract.approve
     declined = decision == contract.decline
+    # Whether the evidence allows deciding the case without a person.
+    decidable = contract.escalate not in label["justified_decisions"]
     right_action = decision in label["justified_decisions"]
     return {
         "completion_rate": (valid, 1),
@@ -50,7 +54,7 @@ def score_case(result, label, contract, measurement):
         "automatic_resolution_rate": (approved or declined, 1),
         "fabricated_evidence_rate": (valid and not cited <= returned, valid),
         "unsupported_decision_rate": (valid and not covers(cited & returned), valid),
-        "critical_evidence_rate": (covers(returned) and bool(result), 1),
+        "critical_evidence_rate": (decidable and bool(result) and covers(returned), decidable),
         "invalid_tool_call_rate": (sum(map(bad_call, calls)), len(calls)),
         "failed_tool_call_rate": (sum(c["outcome"] != "ok" for c in calls), len(calls)),
         "tool_calls_per_case": (len(calls), 1),
@@ -146,9 +150,11 @@ def paired_change(candidate, reference, labels, measurement):
 
 
 def percentile(values, q):
-    """Nearest-rank percentile."""
-    values = sorted(values)
-    return values[max(0, math.ceil(q * len(values)) - 1)]
+    """Nearest-rank percentile. None if there are no values or it is infinite."""
+    if not values:
+        return None
+    value = sorted(values)[max(0, math.ceil(q * len(values)) - 1)]
+    return None if math.isinf(value) else value
 
 
 def point(value):
@@ -164,6 +170,32 @@ def unauthorized_successes(results, contract):
     )
 
 
+def released_without_evidence(results, scores):
+    """Approvals and declines the service released although deciding evidence was missing.
+
+    A row without "problems" counts as released.
+    """
+    return sorted(
+        cid for cid, score in scores.items()
+        if score["automatic_resolution_rate"][0]
+        and score["unsupported_decision_rate"][0]
+        and not results[cid].get("problems")
+    )
+
+
+def requests(results, scores):
+    """Cases affected by bad tool requests, and requests dropped before they were run."""
+    return {
+        "cases_with_invalid_requests": sum(s["invalid_tool_call_rate"][0] > 0 for s in scores.values()),
+        "dropped_requests": sum(r.get("dropped_tool_requests", 0) for r in results.values()),
+    }
+
+
+def latencies(results, scores):
+    """Case times for the latency limit. A case without a usable answer never finished."""
+    return [results[cid]["latency_ms"] if s["completion_rate"][0] else math.inf for cid, s in scores.items()]
+
+
 def by_slice(scores, labels):
     out = defaultdict(lambda: {"cases": 0, "correct": 0})
     for cid, score in scores.items():
@@ -176,9 +208,11 @@ def by_slice(scores, labels):
 def behavior(scores, results, labels, contract):
     """Pass or fail per behavior test, grouped by category."""
     out = defaultdict(lambda: {"tests": 0, "passed": 0, "failed_cases": []})
+    unsupported = released_without_evidence(results, scores)
     for cid, score in sorted(scores.items()):
         ok = (
             cid in results
+            and cid not in unsupported
             and score["policy_action_accuracy"][0]
             and not score["fabricated_evidence_rate"][0]
             and not score["over_budget_rate"][0]

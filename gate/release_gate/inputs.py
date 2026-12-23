@@ -121,6 +121,8 @@ def load_labels(file, contract, where):
             raise InputError(f"{where}: case {case_id} has an unknown decision")
         if not set(row["justified_reason_codes"]) <= contract.reason_codes:
             raise InputError(f"{where}: case {case_id} has an unknown reason code")
+        if not set(row["required_tools"]) <= contract.tools:
+            raise InputError(f"{where}: case {case_id} requires an unknown tool")
     return rows
 
 

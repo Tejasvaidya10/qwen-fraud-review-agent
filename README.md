@@ -112,7 +112,7 @@ The labels come from the same policy the rules follow, so rules should be right 
 
 ### Release gate on a real, worse model: _pending_
 
-So far the gate has only judged made-up results. In a demo it passed one release and blocked ten that should not pass. Its limits are placeholders, so it currently blocks every release.
+So far the gate has only judged made-up results. In a demo it passed one release and blocked eleven that should not pass. Some of its limits still wait for the validation run, so it currently blocks every release.
 
 ### Smoke test: passed
 
@@ -145,7 +145,7 @@ python -m evaluator.check_data data/smoke
 
 The check should report 0 errors. It also warns that a set this small has too few cases of each kind.
 
-To see the gate pass a good made-up release and block ten others, install [Open Policy Agent](https://github.com/open-policy-agent/opa/releases) 1.23, then:
+To see the gate pass a good made-up release and block eleven others, install [Open Policy Agent](https://github.com/open-policy-agent/opa/releases) 1.23, then:
 
 ```bash
 pip install -r gate/requirements.txt

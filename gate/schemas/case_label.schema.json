@@ -3,7 +3,7 @@
   "title": "One line of a labels file. Belongs to the dataset, never to a release.",
   "type": "object",
   "additionalProperties": false,
-  "required": ["case_id", "group_id", "slice", "is_fraud", "justified_decisions", "justified_reason_codes", "critical_evidence"],
+  "required": ["case_id", "group_id", "slice", "is_fraud", "justified_decisions", "justified_reason_codes", "critical_evidence", "required_tools"],
   "properties": {
     "case_id": {"type": "string", "minLength": 1},
     "group_id": {"type": "string", "minLength": 1, "description": "Shared by related cases, so intervals treat them as one unit"},
@@ -16,6 +16,12 @@
       "minItems": 1,
       "items": {"type": "array", "uniqueItems": true, "items": {"type": "string"}},
       "description": "Alternative sets of evidence IDs. Any one full set is enough. Use [[]] when no evidence is needed."
+    },
+    "required_tools": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {"type": "string"},
+      "description": "Tools that must have answered before the case can be decided, even if they returned nothing to cite"
     }
   }
 }

@@ -121,11 +121,17 @@ def test_tool_timeout_can_be_retried_once():
     assert result.status == "completed"
 
 
+def test_requests_dropped_at_the_budget_are_counted():
+    result, _ = run(make(), [call(H)] * 50)
+    assert len(result.tool_calls) == 8 and result.gate_row()["dropped_tool_requests"] == 42
+
+
 def test_missing_evidence_cannot_support_an_approval():
     record = make(fail=[N])
     result, _ = run(record, call(H), call(D), call(A), call(N), call(N),
                     answer("approve", "ESTABLISHED_PATTERN", "HIST-0001", "DEV-0001"))
     assert result.problems == ["evidence_does_not_support_decision"]
+    assert result.gate_row()["problems"] == result.problems  # so the gate knows it was withheld
 
 
 def test_stale_record_cannot_support_a_decline():

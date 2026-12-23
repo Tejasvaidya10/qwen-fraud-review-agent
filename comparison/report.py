@@ -40,7 +40,7 @@ QUALITY = {
     "mean_cost": ("Average cost per case (points)", "lower"),
 }
 INVESTIGATION = {
-    "critical_evidence_rate": ("Deciding evidence obtained", "higher"),
+    "critical_evidence_rate": ("Deciding evidence obtained, where no person is needed", "higher"),
     "unsupported_decision_rate": ("Answers not citing the deciding evidence", "lower"),
     "fabricated_evidence_rate": ("Answers citing evidence never returned", "lower"),
     "invalid_tool_call_rate": ("Tool calls that were not valid", "lower"),

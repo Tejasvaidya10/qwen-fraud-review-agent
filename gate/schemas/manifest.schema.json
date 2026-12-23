@@ -3,19 +3,26 @@
   "title": "Release manifest: names exactly what was evaluated",
   "type": "object",
   "additionalProperties": false,
-  "required": ["format_version", "release_id", "fixture", "model", "dataset", "eval_config", "policy_version", "schema_version", "results", "behavior_results", "serving", "licenses"],
+  "required": ["format_version", "release_id", "fixture", "code_commit", "model", "dataset", "eval_config", "policy_version", "schema_version", "results", "behavior_results", "serving", "licenses"],
   "properties": {
     "format_version": {"const": "1"},
     "release_id": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$"},
     "fixture": {"type": "boolean", "description": "true only for made-up results that test the gate"},
+    "code_commit": {"type": "string", "pattern": "^[0-9a-f]{40}$", "description": "Commit of this repository that ran the evaluation"},
     "model": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["model_version", "base_model", "base_revision", "checkpoint_sha256"],
+      "required": ["model_version", "base_model", "base_revision", "adapter_sha256", "checkpoint_sha256", "quantization", "chat_template_sha256"],
       "properties": {
         "model_version": {"type": "string", "minLength": 1},
         "base_model": {"type": "string", "minLength": 1},
         "base_revision": {"type": "string", "pattern": "^[0-9a-f]{40}$"},
+        "adapter_sha256": {
+          "anyOf": [{"$ref": "#/$defs/sha256"}, {"type": "null"}],
+          "description": "null when the base model is released without an adapter"
+        },
+        "quantization": {"type": "string", "minLength": 1},
+        "chat_template_sha256": {"$ref": "#/$defs/sha256", "description": "Hash of the served tokenizer's chat template"},
         "checkpoint_sha256": {"$ref": "#/$defs/sha256", "description": "Hash of the served, converted weights"}
       }
     },
@@ -45,11 +52,12 @@
     "serving": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["hardware", "concurrency", "peak_memory_mb"],
+      "required": ["hardware", "server", "concurrency", "peak_memory_mb"],
       "properties": {
         "hardware": {"type": "string", "minLength": 1},
+        "server": {"type": "string", "minLength": 1, "description": "Model server and its version"},
         "concurrency": {"type": "integer", "minimum": 1},
-        "peak_memory_mb": {"type": "number", "exclusiveMinimum": 0}
+        "peak_memory_mb": {"type": "number", "exclusiveMinimum": 0, "description": "Peak from gate/measure_memory.py. 1 MB is 1,000,000 bytes."}
       }
     },
     "licenses": {

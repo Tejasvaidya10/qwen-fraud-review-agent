@@ -62,7 +62,7 @@ def test_evidence_must_be_returned_and_sufficient():
     m = summary(labels, results)
     assert m["fabricated_evidence_rate"]["value"] == 2 / 3
     assert m["unsupported_decision_rate"]["value"] == 2 / 3
-    assert m["critical_evidence_rate"]["value"] == 2 / 3
+    assert m["critical_evidence_rate"]["value"] == 1  # the third case is one a person must decide
 
 
 def test_any_listed_evidence_path_is_accepted():
@@ -97,3 +97,56 @@ def test_rate_without_cases_is_unavailable():
 def test_percentile_is_nearest_rank():
     assert metrics.percentile(range(1, 101), 0.95) == 95
     assert metrics.percentile([7], 0.5) == 7
+
+
+def scored(labels, results):
+    by_id = {r["service"]["case_id"]: r for r in results}
+    return by_id, metrics.score_all(by_id, {row["case_id"]: row for row in labels}, CONTRACT, MEASUREMENT)
+
+
+def test_reading_the_notes_is_required_even_with_nothing_to_cite():
+    labels = make_labels(1)
+    result = make_result(labels[0], 0, "m")
+    assert result["tool_calls"][-1]["tool"] == "get_case_notes"
+    result["tool_calls"][-1].update(outcome="timeout", evidence_ids=[])
+    m = summary(labels, [result])
+    assert m["unsupported_decision_rate"]["value"] == 1
+    assert m["critical_evidence_rate"]["value"] == 0
+
+
+def test_only_released_automatic_decisions_count_as_released_without_evidence():
+    labels = make_labels(4)  # approve, decline, escalate, approve
+    results = [make_result(row, i, "m") for i, row in enumerate(labels)]
+    for result in results[:3]:
+        result["recommendation"]["evidence_ids"] = []
+    results[1]["problems"] = ["evidence_does_not_support_decision"]  # the service withheld it
+    assert metrics.released_without_evidence(*scored(labels, results)) == [labels[0]["case_id"]]
+    results[0]["problems"] = []
+    assert metrics.released_without_evidence(*scored(labels, results)) == [labels[0]["case_id"]]
+
+
+def test_evidence_collection_leaves_out_cases_a_person_must_decide():
+    labels = make_labels(3)
+    results = [make_result(row, i, "m") for i, row in enumerate(labels)]
+    results[2]["tool_calls"] = []  # its right answer is escalate
+    m = summary(labels, results)["critical_evidence_rate"]
+    assert (m["numerator"], m["denominator"]) == (2, 2)
+
+
+def test_failed_and_missing_cases_are_infinitely_slow():
+    labels = make_labels(4)
+    results = [make_result(row, i, "m") for i, row in enumerate(labels)][:3]
+    results[0]["status"] = "error"
+    times = metrics.latencies(*scored(labels, results))
+    assert sorted(times)[:2] == [1001, 1002] and times.count(float("inf")) == 2
+    assert metrics.percentile(times, 0.5) == 1002
+    assert metrics.percentile(times, 0.95) is None
+
+
+def test_affected_cases_and_dropped_requests_are_counted():
+    labels = make_labels(2)
+    results = [make_result(row, i, "m") for i, row in enumerate(labels)]
+    for call in results[0]["tool_calls"][:2]:
+        call["case_id"] = None
+    results[1]["dropped_tool_requests"] = 3
+    assert metrics.requests(*scored(labels, results)) == {"cases_with_invalid_requests": 1, "dropped_requests": 3}

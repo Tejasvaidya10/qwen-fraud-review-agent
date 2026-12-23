@@ -39,6 +39,7 @@ def make_labels(count, prefix="FIXTURE", slices=("family_a", "family_b", "family
             "justified_decisions": [decision],
             "justified_reason_codes": [CONTRACT["allowed_reason_codes"][decision][0]],
             "critical_evidence": [evidence(i)[:2]],
+            "required_tools": ["get_case_notes"],
         })
     return rows
 
@@ -123,13 +124,15 @@ class Repo:
             "release_id": name,
             "fixture": True,
             "model": {"model_version": version, "base_model": "FIXTURE",
-                      "base_revision": "0" * 40, "checkpoint_sha256": "0" * 64},
+                      "base_revision": "0" * 40, "checkpoint_sha256": "0" * 64, "adapter_sha256": "0" * 64,
+                      "quantization": "FIXTURE", "chat_template_sha256": "0" * 64},
             "dataset": {"dataset_version": VERSIONS["dataset_version"], "labels": self.files["labels"],
                         "behavior_labels": self.files["behavior_labels"]},
             "eval_config": {"version": "FIXTURE-eval-1", "file": self.files["eval_config"]},
             "policy_version": VERSIONS["policy_version"],
             "schema_version": VERSIONS["schema_version"],
-            "serving": {"hardware": "FIXTURE", "concurrency": 1, "peak_memory_mb": 5000},
+            "code_commit": "0" * 40,
+            "serving": {"hardware": "FIXTURE", "server": "FIXTURE", "concurrency": 1, "peak_memory_mb": 5000},
             "licenses": {"base_model": "Apache-2.0", "adapter": "Apache-2.0", "dataset": "CC-BY-4.0"},
         }
         if change:

@@ -32,6 +32,16 @@
         }
       }
     },
+    "problems": {
+      "type": "array",
+      "items": {"type": "string"},
+      "description": "Why the service withheld the answer. Empty or left out: the answer was released."
+    },
+    "dropped_tool_requests": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Tool requests beyond the budget in one reply, which were never run. Left out: none."
+    },
     "latency_ms": {"type": "number", "minimum": 0}
   }
 }

@@ -60,6 +60,9 @@ def render(release_id, report, decision):
         for name, m in report["metrics"].items():
             interval = "" if m["lower"] is None else f"{show(m['lower'])} to {show(m['upper'])}"
             lines.append(f"| {name} | {show(m['value'])} | {interval} |")
+        r = report["requests"]
+        lines += ["", f"Cases with invalid tool requests: {r['cases_with_invalid_requests']}. "
+                  f"Requests dropped for being over the budget: {r['dropped_requests']}."]
         s = report["sample"]
         lines += ["", f"{s['cases']} cases ({s['fraud']} fraud) in {s['groups']} independent groups. Synthetic data."]
     return "\n".join(lines) + "\n"

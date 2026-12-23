@@ -23,6 +23,7 @@ class Review:
     tool_calls: list[dict] = field(default_factory=list)
     messages: list[dict] = field(default_factory=list)
     model_calls: int = 0
+    dropped_tool_requests: int = 0  # asked for in one reply, beyond the budget, and never run
     latency_ms: float = 0
 
     @property
@@ -31,7 +32,8 @@ class Review:
 
     def gate_row(self) -> dict:
         """One line of results.jsonl, as gate/schemas/case_result.schema.json defines it."""
-        return {k: getattr(self, k) for k in ("service", "status", "recommendation", "tool_calls", "latency_ms")}
+        return {k: getattr(self, k) for k in ("service", "status", "recommendation", "problems", "tool_calls",
+                                              "dropped_tool_requests", "latency_ms")}
 
 
 def _object(text) -> dict | None:
@@ -94,6 +96,7 @@ async def _investigate(case, model, tools, config, result) -> str | None:
                 messages.append({"role": "assistant", "content": text})
                 return text
             break
+        result.dropped_tool_requests += max(0, len(calls) - left)
         await _run_calls(calls[:left], text, tools, messages)
     # Same prompt, but the server now allows nothing except the recommendation format.
     text = (await ask(final=True)).get("content")

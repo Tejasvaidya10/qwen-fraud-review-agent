@@ -73,8 +73,10 @@ def test_correct_investigations_score_full_marks_in_the_gate(cases, tmp_path):
     for case in cases:
         label = labels[case["case_summary"]["case_id"]]
         score = metrics.score_case(run(case, rng), label, contract, measurement)
-        for name in ("policy_action_accuracy", "reason_code_accuracy", "critical_evidence_rate"):
+        for name in ("policy_action_accuracy", "reason_code_accuracy"):
             assert score[name] == (True, 1), (name, case["case_summary"]["case_id"])
+        automatic = label["justified_decisions"] != ["escalate"]
+        assert score["critical_evidence_rate"] == (automatic, automatic), case["case_summary"]["case_id"]
         assert score["unsupported_decision_rate"][0] is False
 
 
@@ -102,3 +104,14 @@ def test_nothing_is_written_when_a_case_is_wrong(tmp_path, change):
     source.write_text("\n".join(map(json.dumps, rows)))
     assert main([str(source), "--out", str(out)]) == 1
     assert not out.exists()
+
+
+def test_notes_are_required_even_when_there_is_nothing_to_cite():
+    row, = export([make(1, meanings=[])])[0]
+    assert row["required_tools"] == sorted(policy.TOOLS)
+    assert not any(i.startswith("NOTE") for ids in row["critical_evidence"] for i in ids)
+
+
+def test_a_tool_that_never_answers_is_not_required():
+    row, = export([make(1, fail=[policy.DEVICE])])[0]
+    assert policy.DEVICE not in row["required_tools"]

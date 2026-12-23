@@ -4,7 +4,7 @@
 
 `check_data.py` checks case and trace files for format, wrong labels, leaked words, overlap between splits, repeated notes, shortcuts and trace mistakes.
 
-`export_labels.py` writes the labels file for the release gate and the comparison script. It uses the evaluator's labels, and writes nothing if a case's stored labels disagree. `pattern` becomes the slice, and `critical_evidence` lists the smallest sets of evidence IDs that settle the case.
+`export_labels.py` writes the labels file for the release gate and the comparison script. It uses the evaluator's labels, and writes nothing if a case's stored labels disagree. `pattern` becomes the slice, and `critical_evidence` lists the smallest sets of evidence IDs that settle the case. `required_tools` lists the tools that must have answered, which also covers notes with nothing to cite.
 
 ```bash
 uv run --no-project --with jsonschema python -m evaluator.check_data data/

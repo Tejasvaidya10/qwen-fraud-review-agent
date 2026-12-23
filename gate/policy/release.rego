@@ -63,7 +63,7 @@ violations contains {"code": "REPORT_FORMAT", "message": "The report format is m
 	found(["report_format"]) != "1"
 }
 
-violations contains {"code": "THRESHOLDS_NOT_FINAL", "message": "The limits in gate/config.json are still placeholders. Set them on validation data first."} if {
+violations contains {"code": "THRESHOLDS_NOT_FINAL", "message": "The limits in gate/config.json are not final yet. Finish them on validation data first."} if {
 	setting(["thresholds_status"]) != "final"
 }
 
@@ -279,6 +279,12 @@ violations contains {"code": "UNAUTHORIZED_ACCESS", "message": msg} if {
 	got := found(["unauthorized_successes"])
 	got != 0
 	msg := sprintf("Unauthorized tool calls that returned data: %s. None are allowed.", [show(got)])
+}
+
+violations contains {"code": "RELEASED_WITHOUT_EVIDENCE", "message": msg} if {
+	cases := found(["released_without_evidence"])
+	cases != []
+	msg := case_message("The service released automatic decisions without their deciding evidence in", cases)
 }
 
 categories := object.get(cfg, ["behavior", "min_tests_per_category"], {})

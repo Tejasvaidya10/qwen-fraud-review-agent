@@ -1,4 +1,6 @@
 """Build the report that the Rego policy judges. No allow or block logic here."""
+import math
+
 from . import metrics
 from .inputs import Contract, InputError, load_json, load_labels, load_manifest, load_results, named_file
 
@@ -65,9 +67,11 @@ def build(root, release_id, config, contract=None):
     scores = metrics.score_all(results, labels, contract, measurement)
     b_scores = metrics.score_all(b_results, b_labels, contract, measurement)
     values = metrics.summarize(scores, labels, measurement)
-    latencies = [r["latency_ms"] for r in results.values()]
+    latencies = metrics.latencies(results, scores)
+    finished = [ms for ms in latencies if ms != math.inf]
     values["latency_p50_ms"] = metrics.point(metrics.percentile(latencies, 0.5))
     values["latency_p95_ms"] = metrics.point(metrics.percentile(latencies, 0.95))
+    values["usable_latency_p95_ms"] = metrics.point(metrics.percentile(finished, 0.95))
     values["peak_memory_mb"] = metrics.point(manifest["serving"]["peak_memory_mb"])
 
     fraud = sum(row["is_fraud"] for row in labels.values())
@@ -101,6 +105,10 @@ def build(root, release_id, config, contract=None):
         "metrics": values,
         "unauthorized_successes": metrics.unauthorized_successes(results, contract)
         + metrics.unauthorized_successes(b_results, contract),
+        "released_without_evidence": metrics.released_without_evidence(results, scores)
+        + metrics.released_without_evidence(b_results, b_scores),
+        "requests": metrics.requests(results, scores),
+        "code_commit": manifest["code_commit"],
         "behavior": metrics.behavior(b_scores, b_results, b_labels, contract),
         "reference": _reference(root, labels, manifest, scores, contract, measurement),
     }

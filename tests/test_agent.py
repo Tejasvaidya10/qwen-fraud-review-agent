@@ -238,7 +238,7 @@ def test_batch_results_are_accepted_and_scored_by_the_gate(case_file, tmp_path):
     measurement = json.loads((Path(inputs.GATE_DIR) / "config.json").read_text())["gate_config"]["measurement"]
     for r in records:
         cid = r["case_summary"]["case_id"]
-        label = {"case_id": cid, "is_fraud": False, "critical_evidence": [[]],
+        label = {"case_id": cid, "is_fraud": False, "critical_evidence": [[]], "required_tools": [],
                  "justified_decisions": [r["hidden"]["decision"]], "justified_reason_codes": [r["hidden"]["reason_code"]]}
         score = metrics.score_case(rows[cid], label, contract, measurement)
         assert score["reason_code_accuracy"][0] and not score["invalid_tool_call_rate"][0]

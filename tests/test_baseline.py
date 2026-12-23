@@ -205,7 +205,8 @@ def test_every_threshold_boundary_matches_the_evaluator():
 def fixture_labels(cases):
     return [{"case_id": c["case_summary"]["case_id"], "group_id": c["hidden"]["group_id"], "slice": "FIXTURE",
              "is_fraud": c["hidden"]["decision"] == "decline", "justified_decisions": [c["hidden"]["decision"]],
-             "justified_reason_codes": [c["hidden"]["reason_code"]], "critical_evidence": [[]]} for c in cases]
+             "justified_reason_codes": [c["hidden"]["reason_code"]], "critical_evidence": [[]],
+             "required_tools": []} for c in cases]
 
 
 def test_comparison_uses_the_gate_metrics(tmp_path):

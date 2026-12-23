@@ -67,12 +67,11 @@ async def run(case_file, out: Path, config, versions, model) -> dict:
             if "model_unreachable" in result.problems:
                 # Not the model's mistake, so do not score it. Run again to continue.
                 raise ModelError("unreachable", f"stopped at case {case_id}")
-            row = result.gate_row() | {"problems": result.problems, "model_calls": result.model_calls,
-                                       "messages": result.messages}
+            row = result.gate_row() | {"model_calls": result.model_calls, "messages": result.messages}
             f.write(json.dumps(row) + "\n")
             f.flush()
             rows.append(row)
-    extra = ("problems", "model_calls", "messages")
+    extra = ("model_calls", "messages")
     (out / "results.jsonl").write_text(
         "".join(json.dumps({k: v for k, v in r.items() if k not in extra}) + "\n" for r in rows))
     times = sorted(r["latency_ms"] for r in rows)
