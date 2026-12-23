@@ -1,4 +1,4 @@
-# Explanation templates and phrases, written by Tejas. 27 templates and some short phrases.
+# Explanation templates and phrases, written by Tejas. 18 templates and some short phrases.
 #
 # These teach the model how to explain a recommendation. Name the deciding facts in
 # plain words. Keep each filled-in explanation under 400 characters.
@@ -14,7 +14,6 @@
 [CUSTOMER_CONFIRMED]
 t1 = ""
 t2 = ""
-t3 = ""
 
 
 # Approve. Known device, no strong risk, and at most one supporting risk.
@@ -25,7 +24,6 @@ t3 = ""
 [ESTABLISHED_PATTERN]  # SMOKE: any 1
 t1 = "Recommend approving this payment because the records show {clearing}, with no strong risk indicators and at most one supporting risk factor."
 t2 = ""
-t3 = ""
 
 
 # Decline. A verified denial, and no verified confirmation.
@@ -35,7 +33,6 @@ t3 = ""
 [CUSTOMER_DENIED]  # SMOKE: any 1
 t1 = "Advise declining this payment because a staff note records {denial}, with no verified confirmation of the payment on file."
 t2 = ""
-t3 = ""
 
 
 # Decline. At least one strong and one supporting risk, and no verified confirmation.
@@ -44,7 +41,6 @@ t3 = ""
 [CORROBORATED_RISK]  # SMOKE: any 1
 t1 = "This payment should be declined because the records show {strong} backed by {supporting}, and no verified customer confirmation is on file."
 t2 = ""
-t3 = ""
 
 
 # Escalate. The amount is $5,000 or more. No tools were called.
@@ -53,7 +49,6 @@ t3 = ""
 [OVER_LIMIT]
 t1 = ""
 t2 = ""
-t3 = ""
 
 
 # Escalate. A verified confirmation, but also a strong risk.
@@ -62,7 +57,6 @@ t3 = ""
 [CONFLICTING_EVIDENCE]
 t1 = ""
 t2 = ""
-t3 = ""
 
 
 # Escalate. A record that could settle the case is missing.
@@ -72,7 +66,6 @@ t3 = ""
 [INSUFFICIENT_EVIDENCE]  # SMOKE: any 1
 t1 = "Suggest escalating for further review because {unknown} could not be confirmed from the available records. Resolving the missing information could change the decision."
 t2 = ""
-t3 = ""
 
 
 # Escalate. A strong risk, but no supporting risk.
@@ -81,7 +74,6 @@ t3 = ""
 [UNSUPPORTED_RISK]
 t1 = ""
 t2 = ""
-t3 = ""
 
 
 # Escalate. No strong risk, but it does not qualify for approval.
@@ -92,7 +84,6 @@ t3 = ""
 [NOT_CLEARED]
 t1 = ""
 t2 = ""
-t3 = ""
 
 
 # ---- Phrases ----

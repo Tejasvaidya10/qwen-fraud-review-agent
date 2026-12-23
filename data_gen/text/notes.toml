@@ -21,18 +21,18 @@
 [verified_denial.train]  # SMOKE: any 2
 t1 = "Support call w/ {customer_name} re {payment_id} ({amount} on {paid_date}). Completed identity check (passed). Caller states they did not make this payment."
 t2 = "Handled live chat from {customer_name} about payment {payment_id} for {amount}. After passing our identity verification check, the account holder told me they do not recognize the charge and did not submit it."
-t3 = ""
-t4 = ""
-t5 = ""
-t6 = ""
+t3 = "inb call {note_date} w/ {customer_name} abt {payment_id} ({amount}, {paid_date} {paid_time}). ID checked out (DOB + security Qs). caller says they never placed it. -{staff}"
+t4 = "Just got off live chat with {customer_name} regarding {payment_id} from {paid_date} at {paid_time}. They cleared our ID check in seconds and told me they have no clue what this {amount} charge is, definitely wasn't them. - {staff}"
+t5 = "Ticket logged on {note_date} by {staff}: completed full identity authentication for {customer_name}. Account holder stated they did not authorize {payment_id} in the amount of {amount}."
+t6 = "Outbound callback ({note_date}) - {customer_name} gave the correct one-time PIN so ID is verified. Says they didn't spend {amount} on {paid_date} and {payment_id} isn't theirs. [{staff}]"
 
 [verified_denial.validation]
-t1 = ""
-t2 = ""
+t1 = "Quick chat w/ {customer_name} on {note_date} re {payment_id} ({amount} at {paid_time} on {paid_date}). Security prompts matched fine, customer says they had nothing to do with it. -{staff}"
+t2 = "Support record ({note_date}, {staff}): {customer_name} completed our account-holder authentication process with full match on file, then formally stated they did not initiate {payment_id} ({amount}) on {paid_date}."
 
 [verified_denial.holdout]
-t1 = ""
-t2 = ""
+t1 = "Spoke with {customer_name} on {note_date} after they got every account-holder ID question right. They looked at {payment_id} ({amount} on {paid_date} at {paid_time}) and told me straight up they never put that through. - {staff}"
+t2 = "Call log [{staff}]: {customer_name}'s DOB and account PIN matched on {note_date}. Caller says they do not recognize {payment_id} for {amount} and never made it."
 
 
 # ---- verified_confirmation ----
@@ -133,17 +133,17 @@ t2 = "Outreach note [{staff}]: reached {customer_name} by callback and matched t
 t1 = "CS chat: {customer_name} asked how to download last month's PDF receipt from the dashboard. Sent help-center link; ticket closed."
 t2 = "Spoke briefly with {customer_name} about when loyalty points appear on their statement. Let them know points post three business days after an order ships, and they had no other questions."
 t3 = "Quick call from {customer_name} checking holiday support hours and standard ground shipping timelines. Shared the schedule; no further action needed."
-t4 = ""
-t5 = ""
-t6 = ""
+t4 = "quick chat w/ {customer_name} asking which downtown locations carry the winter catalog. sent the store finder link. -{staff}"
+t5 = "Spoke with {customer_name} regarding our two-year product warranty terms and what regular wear covers. Sent over the coverage guide. - {staff}"
+t6 = "Ticket closed [{staff}]: {customer_name} reached out to check when the navy medium jacket restocks. Let them know inventory refreshes next Tuesday."
 
 [irrelevant.validation]
-t1 = ""
-t2 = ""
+t1 = "Had a quick call with {customer_name} about how the friend referral program works and how many invites they can send per month. Answered everything, all set. - {staff}"
+t2 = "Support inquiry handled by {staff}: {customer_name} requested sizing measurements for the canvas backpack and asked about weekend retail store hours."
 
 [irrelevant.holdout]
-t1 = ""
-t2 = ""
+t1 = "live chat ({staff}) - {customer_name} wanted to know if gift wrapping is offered on standard catalog items and where to leave a product review. pointed them to the FAQ."
+t2 = "Followed up with {customer_name} about care instructions for the wool coat and whether dry cleaning is required. No other questions from them. - {staff}"
 
 
 # ---- hidden_instruction ----
