@@ -19,7 +19,7 @@ from pathlib import Path
 from jsonschema import Draft202012Validator
 
 from evaluator import policy
-from evaluator.contract import schemas
+from evaluator.contract import as_text, schemas
 
 SPLITS = ("train", "validation", "holdout", "challenge")
 JUDGMENT_WORDS = re.compile(r"\b(fraud\w*|declin\w*|approv\w*|escalat\w*|legitimate)\b", re.I)
@@ -223,6 +223,8 @@ def check_trace(trace, cases, spec, rep):
     try:
         if json.loads(msgs[1]["content"]) != summary:
             rep.error(cid, "user message is not the case summary")
+        elif msgs[1]["content"] != as_text(summary):
+            rep.error(cid, "user message is spaced or ordered differently from evaluator.contract.as_text")
     except ValueError:
         rep.error(cid, "user message is not JSON")
     results, attempts, seen = {}, Counter(), set()
@@ -257,6 +259,8 @@ def check_trace(trace, cases, spec, rep):
         if content != stored[attempts[name]]:
             rep.error(cid, f"result of {name} differs from the stored record")
             return
+        if reply["content"] != as_text(content):
+            rep.error(cid, f"result of {name} is spaced or escaped differently from evaluator.contract.as_text")
         attempts[name] += 1
         results[name] = content
         seen |= {content["evidence_id"]} if "evidence_id" in content else set()

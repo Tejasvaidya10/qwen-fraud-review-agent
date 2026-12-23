@@ -6,6 +6,11 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent / "contract"
 
 
+def as_text(value) -> str:
+    """JSON as the model sees it. Training traces and the service must write it the same way."""
+    return json.dumps(value, ensure_ascii=False)
+
+
 def schemas() -> dict:
     return json.loads((ROOT / "tool_schemas.json").read_text())
 

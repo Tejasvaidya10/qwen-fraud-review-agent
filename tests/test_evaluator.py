@@ -168,13 +168,16 @@ def other_case(t, h, tr):
     x["messages"][2]["tool_calls"][0]["function"]["arguments"] = {"case_id": "C1000"}
 def stop_early(t, h, tr):
     x = next(x for x in tr if len(x["messages"]) > 5); del x["messages"][-3:-1]
+def respace(t, h, tr):
+    x = next(x for x in tr if len(x["messages"]) > 3)
+    x["messages"][3]["content"] = json.dumps(json.loads(x["messages"][3]["content"]), separators=(",", ":"))
 def trace_on_holdout(t, h, tr): tr[0]["case_id"] = "C900"
 
 
 @pytest.mark.parametrize("change,expected", [
     (break_label, "but the evaluator gets"), (break_fact, "S1 is wrong"), (share_account, "account ACC0: appears in"),
     (share_group, "group G0: appears in"), (drop_field, "amount_usd"), (cite_unseen, "not yet seen"),
-    (edit_result, "differs from the stored record"), (other_case, "other than this case ID"),
+    (edit_result, "differs from the stored record"), (respace, "spaced or escaped differently"), (other_case, "other than this case ID"),
     (stop_early, "could still change the outcome"), (trace_on_holdout, "does not match a training"),
 ])
 def test_each_problem_is_caught(tmp_path, data, change, expected):

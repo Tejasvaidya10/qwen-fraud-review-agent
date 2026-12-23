@@ -1,0 +1,123 @@
+"""The investigation loop, shared by the service and the batch evaluation."""
+
+import asyncio
+import json
+import time
+import uuid
+from dataclasses import dataclass, field
+
+from agent import checks
+from agent.common import Config, Versions, event
+from agent.model import ModelError
+from agent.tools import UNPARSED, Case, CaseTools
+from evaluator.contract import as_text
+
+
+@dataclass
+class Review:
+    service: dict
+    review_id: str = field(default_factory=lambda: uuid.uuid4().hex)
+    status: str = "error"  # completed, invalid_output, timeout or error
+    recommendation: dict | None = None  # exactly what the model said, even if it fails a check
+    problems: list[str] = field(default_factory=list)
+    tool_calls: list[dict] = field(default_factory=list)
+    messages: list[dict] = field(default_factory=list)
+    model_calls: int = 0
+    latency_ms: float = 0
+
+    @property
+    def usable(self) -> bool:
+        return self.status == "completed" and not self.problems
+
+    def gate_row(self) -> dict:
+        """One line of results.jsonl, as gate/schemas/case_result.schema.json defines it."""
+        return {k: getattr(self, k) for k in ("service", "status", "recommendation", "tool_calls", "latency_ms")}
+
+
+def _object(text) -> dict | None:
+    """Parse a JSON object, or return None."""
+    def refuse(name):
+        raise ValueError(name)
+    try:
+        value = json.loads(text, parse_constant=refuse)
+    except (TypeError, ValueError, RecursionError):
+        return None
+    return value if isinstance(value, dict) else None
+
+
+async def review(case: Case, model, config: Config, versions: Versions) -> Review:
+    """Investigate one case. Always returns, whatever the model or a tool does."""
+    case_id = case.summary["case_id"]
+    result = Review(service=versions.for_case(case_id))
+    tools = CaseTools(case, config.tool_timeout_s)
+    result.tool_calls = tools.calls
+    event("review_started", review_id=result.review_id, **result.service)
+    started = time.perf_counter()
+    try:
+        async with asyncio.timeout(config.case_timeout_s):
+            text = await _investigate(case, model, tools, config, result)
+        _judge(text, case, tools, result)
+    except TimeoutError:
+        result.status, result.problems = "timeout", ["case_timeout"]
+    except ModelError as e:
+        result.status = "timeout" if e.kind == "timeout" else "error"
+        result.problems = [f"model_{e.kind}"]
+        event("model_failure", review_id=result.review_id, detail=str(e))
+    result.latency_ms = round((time.perf_counter() - started) * 1000, 1)
+    event("review_finished", review_id=result.review_id, case_id=case_id, status=result.status,
+          decision=(result.recommendation or {}).get("decision") if result.usable else None,
+          problems=result.problems, tool_calls=len(tools.calls), model_calls=result.model_calls,
+          latency_ms=result.latency_ms)
+    return result
+
+
+async def _investigate(case, model, tools, config, result) -> str | None:
+    """Let the model call tools until it answers or the budget runs out. Returns its answer."""
+    messages = result.messages
+    messages += [{"role": "system", "content": model.system_prompt},
+                 {"role": "user", "content": as_text(case.summary)}]
+
+    async def ask(final):
+        result.model_calls += 1
+        return await model.complete(messages, final)
+
+    while (left := config.max_tool_calls - len(tools.calls)) > 0:
+        reply = await ask(final=False)
+        text, calls = reply.get("content") or "", reply.get("tool_calls") or []
+        if not calls and "<tool_call>" in text:
+            # The server could not parse the call. Say so, and count it, so this cannot repeat for ever.
+            calls = [{"function": {"name": UNPARSED, "arguments": ""}}]
+            text = ""
+        if not calls:
+            value = _object(text)
+            if checks.matches_schema(value):
+                messages.append({"role": "assistant", "content": text})
+                return text
+            break
+        await _run_calls(calls[:left], text, tools, messages)
+    # Same prompt, but the server now allows nothing except the recommendation format.
+    text = (await ask(final=True)).get("content")
+    messages.append({"role": "assistant", "content": text or ""})
+    return text
+
+
+async def _run_calls(calls, text, tools, messages):
+    asked = {"role": "assistant", "content": text, "tool_calls": []}
+    messages.append(asked)
+    for call in calls:
+        name, arguments = call["function"]["name"], _object(call["function"]["arguments"])
+        call_id = f"call_{len(tools.calls)}"
+        # The server rejects history whose arguments are not an object, so a bad one is shown as {}.
+        asked["tool_calls"].append({"id": call_id, "type": "function", "function": {
+            "name": name, "arguments": as_text(arguments or {})}})
+        response = await tools.call(name, arguments)
+        messages.append({"role": "tool", "tool_call_id": call_id, "content": as_text(response)})
+
+
+def _judge(text, case, tools, result):
+    result.recommendation = _object(text)
+    if not checks.matches_schema(result.recommendation):
+        result.status, result.problems = "invalid_output", ["not_a_valid_recommendation"]
+        return
+    result.status = "completed"
+    result.problems = checks.problems(result.recommendation, case.summary, tools.results, tools.seen_ids)
