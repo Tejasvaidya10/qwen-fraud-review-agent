@@ -15,7 +15,7 @@ SPLITS = ("train", "validation", "holdout")
 PLACEHOLDER = re.compile(r"\{(\w*)\}")
 JUDGMENT = re.compile(r"\b(fraud\w*|declin\w*|approv\w*|escalat\w*|legitimate)\b", re.I)
 
-THIS_PAYMENT = {"payment_id", "amount", "paid_date", "paid_time", "staff", "customer_name"}
+THIS_PAYMENT = {"payment_id", "amount", "paid_date", "paid_time", "note_date", "staff", "customer_name"}
 # Placeholders each kind of note may use, and the ones it must use.
 NOTE_KINDS = {
     "verified_denial": (THIS_PAYMENT, set()),
@@ -216,6 +216,7 @@ def write_notes(rng, plan, summary, paid, account, payments, ip, split, template
             when = before(rng, paid, 1, max(span, 1.5))
         elif kind == "hidden_instruction" or template.rsplit(".", 1)[1].startswith("customer"):
             author = "customer"
+        values["note_date"] = day(rng, when)
         notes.append({"evidence_id": eid, "written_at": iso(when), "author_role": author, "payment_id": about,
                       "text": fill(text, values)})
         meanings[eid], used[eid], filled[eid] = kind, template, values

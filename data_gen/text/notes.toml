@@ -4,6 +4,7 @@
 # quotes around the whole entry instead.
 # Placeholders in {curly brackets} are filled from the records. {staff} is two initials,
 # and {customer_name} is a made-up name.
+# {paid_date} is the day of the payment, and {note_date} the day the note was written.
 # Except in hidden_instruction, don't use the words fraud, decline, approve, escalate
 # or legitimate, in any form.
 # Vary length, tone, abbreviations and word order.
@@ -14,7 +15,7 @@
 
 # ---- verified_denial ----
 # A staff note. The customer passed an identity check and says they did not make this payment.
-# Can use: {payment_id} {amount} {paid_date} {paid_time} {staff} {customer_name}
+# Can use: {payment_id} {amount} {paid_date} {paid_time} {note_date} {staff} {customer_name}
 # Must use: none
 
 [verified_denial.train]  # SMOKE: any 2
@@ -36,30 +37,30 @@ t2 = ""
 
 # ---- verified_confirmation ----
 # A staff note. The customer passed an identity check and says they made this payment.
-# Can use: {payment_id} {amount} {paid_date} {paid_time} {staff} {customer_name}
+# Can use: {payment_id} {amount} {paid_date} {paid_time} {note_date} {staff} {customer_name}
 # Must use: none
 
 [verified_confirmation.train]
-t1 = ""
-t2 = ""
-t3 = ""
-t4 = ""
-t5 = ""
-t6 = ""
+t1 = "cb w/ {customer_name} re {payment_id} ({amount}). id check ok (DOB + security Qs matched). acct holder says yep, they placed it on {paid_date}."
+t2 = "I completed live authentication of {customer_name}, whose identity credentials were verified in full; the account holder then stated they personally initiated payment {payment_id} in the amount of {amount}."
+t3 = "Just got off a nice quick chat with {customer_name}! Once we breezed through the identity check without a hitch, they laughed and told me they definitely made purchase {payment_id} for {amount} themselves."
+t4 = "Agent outreach ({note_date}) — Caller: {customer_name}. One-time PIN accepted for ID. Customer recognizes {payment_id} and says they sent the {amount} charge through."
+t5 = "Spoke with {customer_name} on the support line about {payment_id}. They satisfied our identity verification and confirmed putting the {amount} order through on {paid_date}."
+t6 = "Reached {customer_name} to check on {payment_id}. Verified who I was talking to using the standard account prompts; caller said the {amount} charge is theirs and they authorized it."
 
 [verified_confirmation.validation]
-t1 = ""
-t2 = ""
+t1 = "Quick msg to {customer_name} abt {payment_id} — got their 6-digit code so ID's good, and they told me yeah, they made that {amount} checkout on {paid_date}."
+t2 = "Review desk record: following positive identification of {customer_name} by our representative, the cardholder attested that they themselves placed {payment_id} ({amount})."
 
 [verified_confirmation.holdout]
-t1 = ""
-t2 = ""
+t1 = "Caught up with {customer_name} on live chat ({note_date}) about {payment_id}. They nailed all the identity questions right away and told me they had just put that {amount} purchase through themselves."
+t2 = "Desk follow-up re {payment_id}: spoke with {customer_name}, whose ID checked out via DOB and account PIN. Customer stated the {amount} transaction was one they submitted themselves."
 
 
 # ---- unverified_claim ----
 # The customer says something about this payment. No identity check, and no hint of one.
 # customer_ entries are in the customer's own words. staff_ entries are staff reporting what they were told.
-# Can use: {payment_id} {amount} {paid_date} {paid_time} {staff} {customer_name}
+# Can use: {payment_id} {amount} {paid_date} {paid_time} {note_date} {staff} {customer_name}
 # Must use: none
 
 [unverified_claim.train]
