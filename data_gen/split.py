@@ -1,5 +1,6 @@
 """Assigns whole groups to splits, so related cases never end up on both sides."""
 
+from collections import Counter
 from dataclasses import dataclass
 
 from data_gen.entities import Ring
@@ -36,4 +37,30 @@ def assign(rng, groups, counts):
     for g in free:
         g.split = max((s for s in left if left[s] >= g.size), key=lambda s: left[s] / target[s])
         left[g.split] -= g.size
+    return groups
+
+
+def fill_rare(groups, least):
+    """Swap single cases between train and holdout until the holdout has `least` of every pattern."""
+    def singles(split):
+        return [g for g in groups if g.split == split and g.size == 1 and not g.pair]
+
+    def pattern(g):
+        return g.plans[0].pattern
+
+    have = Counter()
+    for g in groups:
+        for p in g.plans:                  # a ring can mix patterns
+            have[p.pattern] += (2 if g.pair else 1) * (g.split == "holdout")
+    for rare in sorted(have):
+        while have[rare] < least:
+            incoming = next((g for g in singles("train") if pattern(g) == rare), None)
+            # Give up a case of the pattern the holdout has most of.
+            spare = [g for g in singles("holdout") if have[pattern(g)] > least]
+            if not incoming or not spare:
+                raise ValueError(f"can't put {least} {rare} cases in the holdout")
+            outgoing = max(spare, key=lambda g: have[pattern(g)])
+            incoming.split, outgoing.split = "holdout", "train"
+            have[rare] += 1
+            have[pattern(outgoing)] -= 1
     return groups

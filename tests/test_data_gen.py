@@ -4,6 +4,7 @@ Nothing here is training data. Output goes to a temporary folder.
 """
 
 import json
+from collections import Counter
 from datetime import datetime
 from types import SimpleNamespace
 
@@ -239,3 +240,11 @@ def test_answers_cite_the_evidence_the_gate_expects(tmp_path):
             cited = set(json.loads(row["messages"][-1]["content"])["evidence_ids"])
             needed = critical_evidence(by_id[row["case_id"]])
             assert any(set(ids) <= cited for ids in needed), (row["case_id"], cited, needed)
+
+
+def test_the_holdout_has_enough_of_every_pattern(tmp_path):
+    for seed in (c.SEED, 1, 2):
+        cases = make.generate(tmp_path, placeholder_templates(), seed=seed)
+        assert {s: len(rows) for s, rows in cases.items()} == c.COUNTS
+        count = Counter(x["hidden"]["pattern"] for x in cases["holdout"])
+        assert len(count) == 10 and min(count.values()) >= c.HOLDOUT_PER_PATTERN, count

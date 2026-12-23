@@ -12,6 +12,7 @@ COUNTS = {"train": 600, "validation": 150, "holdout": 200}
 FACT_PAIRS = {"train": 60, "holdout": 20}      # one deciding fact changes
 WORDING_PAIRS = {"holdout": 20}                # only the wording of a note changes
 SLOW_TAKEOVER = 20                             # all in the holdout
+HOLDOUT_PER_PATTERN = 10                       # at least this many, to score each pattern
 SMOKE_COUNT = 50
 VALIDATION_TRACES = 10                         # marked "split": "eval"
 

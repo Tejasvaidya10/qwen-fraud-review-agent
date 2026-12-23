@@ -19,7 +19,7 @@ from data_gen import pairs, patterns
 from data_gen.entities import Ids, make_ring
 from data_gen.notes import Templates, TextError
 from data_gen.records import build
-from data_gen.split import Group, assign
+from data_gen.split import Group, assign, fill_rare
 from data_gen.traces import Outcomes, trace
 
 OUT = Path(__file__).resolve().parent.parent / "data"
@@ -126,7 +126,7 @@ def generate(out, templates, label=tejas_label, smoke=False, seed=c.SEED):
     templates.require(smoke)
     rng = random.Random(f"{'smoke' if smoke else 'full'}-{seed}")
     ids = Ids(rng)
-    groups = smoke_groups(rng) if smoke else assign(rng, all_groups(rng, ids), c.COUNTS)
+    groups = smoke_groups(rng) if smoke else fill_rare(assign(rng, all_groups(rng, ids), c.COUNTS), c.HOLDOUT_PER_PATTERN)
     cases = build_groups(rng, ids, groups, templates, label)
     by_split = {s: [x for x in cases if x["hidden"]["split"] == s] for s in (("train",) if smoke else c.COUNTS)}
     outcomes = Outcomes(label)
