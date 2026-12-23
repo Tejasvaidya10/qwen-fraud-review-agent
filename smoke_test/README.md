@@ -1,0 +1,80 @@
+# Smoke test: train on Colab, serve on the Mac
+
+This proves the whole path works before the real training run. It trains a small QLoRA adapter on about 50 traces, merges it, converts it to MLX, serves it with vLLM, and checks one tool call and one structured recommendation. It does not measure how good the model is.
+
+| File | Runs on | Purpose |
+|---|---|---|
+| `fraud_smoke_test.ipynb` | Colab | Train, merge and save reference outputs |
+| `mac_convert.py` | Mac | Convert the merged model to MLX |
+| `mac_serve.sh` | Mac | Serve it on `127.0.0.1:8000` |
+| `mac_check.py` | Mac | Compare it with the Colab outputs |
+| `traces.py`, `colab_train.py` | Both, Colab | Code the notebook carries inside it |
+
+After changing `traces.py` or `colab_train.py`, run `python build_notebook.py`.
+
+## Data format
+`traces.jsonl` has one JSON object per line: `{"case_id": "...", "messages": [...]}`.
+
+- Messages go system, user, then assistant and tool messages in turn, ending with the recommendation JSON.
+- Tool call arguments are an object. Tool results are JSON strings in `content`.
+- The last 5 lines are held out for the comparison. To choose them yourself, add `"split": "eval"` to those lines.
+- A trace can be at most 4,096 tokens. The system prompt and tools use about 960, and each past payment about 95, so keep account histories to roughly 20 payments.
+
+The loader rewrites only the layout of the final JSON: no extra spaces, and keys in schema order. Structured output on the server always looks like that, so the model should learn it.
+
+Check a file before using Colab (needs `pip install jsonschema`):
+
+```bash
+python smoke_test/traces.py data/traces.jsonl contract/tool_schemas.json contract/prompt_text.json
+```
+
+## 1. Colab
+1. In Google Drive, make a folder called `fraud-agent`. Put in `traces.jsonl`, and `tool_schemas.json` and `prompt_text.json` from `contract/`.
+2. Open the notebook in Colab, pick a T4 GPU, and enter the unit balance from **Runtime > View resources**.
+3. Run the cells in order. After a disconnect, run them all again. Training continues from the last checkpoint.
+4. The last cell records the units used and disconnects, which stops the spending.
+
+The results are in `fraud-agent/runs/smoke-1/`. `manifest.json` holds the settings, versions, GPU, time, peak memory and units.
+
+## 2. Mac
+Needs macOS 15 or later and about 15 GB of free disk space. Install vLLM once:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/vllm-project/vllm-metal/main/install.sh | bash -s -- --stable
+```
+
+Download `runs/smoke-1` from Drive, then:
+
+```bash
+source ~/.venv-vllm-metal/bin/activate
+cd smoke_test
+python mac_convert.py ~/Downloads/smoke-1/merged models/smoke-1-8bit --bits 8
+./mac_serve.sh models/smoke-1-8bit
+```
+
+In a second Terminal window, once the first says `Application startup complete`:
+
+```bash
+source ~/.venv-vllm-metal/bin/activate
+cd smoke_test
+python mac_check.py ~/Downloads/smoke-1/reference.jsonl ~/Downloads/smoke-1/contract.json
+```
+
+## Reading the result
+The check fails if any of these is true:
+
+- The server builds different prompt tokens from the ones used in training.
+- Fewer than 95% of the reference tokens are still the model's first choice after conversion. The 95% is a starting guess; change it with `--min-agreement`.
+- There is no valid tool call, or no valid recommendation.
+
+If only token agreement fails, convert again with `--bits 16`. If that passes, quantization caused the difference. If it also fails, the conversion or the server did.
+
+It also reports seconds per case, which sets the size of the final holdout. That time covers the model's replies for the steps in each trace, not tool delays.
+
+## Tests
+```bash
+pip install pytest jsonschema
+python -m pytest smoke_test/tests
+```
+
+The test data is a toy stock-ordering task. Never use it for training.
