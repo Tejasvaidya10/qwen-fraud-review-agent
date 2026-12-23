@@ -1,0 +1,520 @@
+{
+  "schema_version": "1.0.0",
+  "case_summary": {
+    "type": "object",
+    "properties": {
+      "case_id": {
+        "type": "string"
+      },
+      "payment_id": {
+        "type": "string"
+      },
+      "account_id": {
+        "type": "string"
+      },
+      "device_id": {
+        "type": "string"
+      },
+      "shipping_address_id": {
+        "type": "string"
+      },
+      "amount_usd": {
+        "type": "number",
+        "minimum": 0
+      },
+      "authorized_at": {
+        "type": "string",
+        "format": "date-time"
+      }
+    },
+    "required": [
+      "case_id",
+      "payment_id",
+      "account_id",
+      "device_id",
+      "shipping_address_id",
+      "amount_usd",
+      "authorized_at"
+    ],
+    "additionalProperties": false
+  },
+  "tools": [
+    {
+      "type": "function",
+      "function": {
+        "name": "get_account_history",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "case_id": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "case_id"
+          ],
+          "additionalProperties": false
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "get_device_signals",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "case_id": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "case_id"
+          ],
+          "additionalProperties": false
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "get_account_details",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "case_id": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "case_id"
+          ],
+          "additionalProperties": false
+        }
+      }
+    },
+    {
+      "type": "function",
+      "function": {
+        "name": "get_case_notes",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "case_id": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "case_id"
+          ],
+          "additionalProperties": false
+        }
+      }
+    }
+  ],
+  "tool_results": {
+    "get_account_history": {
+      "type": "object",
+      "properties": {
+        "evidence_id": {
+          "type": "string",
+          "pattern": "^HIST-[0-9]{4}$"
+        },
+        "as_of": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "payments": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "payment_id": {
+                "type": "string"
+              },
+              "paid_at": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "amount_usd": {
+                "type": "number",
+                "minimum": 0
+              },
+              "device_id": {
+                "type": "string"
+              },
+              "shipping_address_id": {
+                "type": "string"
+              },
+              "dispute_status": {
+                "enum": [
+                  "none",
+                  "open",
+                  "fraud_chargeback",
+                  "other_chargeback"
+                ]
+              }
+            },
+            "required": [
+              "payment_id",
+              "paid_at",
+              "amount_usd",
+              "device_id",
+              "shipping_address_id",
+              "dispute_status"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "evidence_id",
+        "as_of",
+        "payments"
+      ],
+      "additionalProperties": false
+    },
+    "get_device_signals": {
+      "type": "object",
+      "properties": {
+        "evidence_id": {
+          "type": "string",
+          "pattern": "^DEV-[0-9]{4}$"
+        },
+        "as_of": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "device_id": {
+          "type": "string"
+        },
+        "first_seen_on_account": {
+          "anyOf": [
+            {
+              "type": "string",
+              "format": "date-time"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "ip_country": {
+          "type": "string",
+          "pattern": "^[A-Z]{2}$"
+        },
+        "attempts_last_hour": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "linked_accounts": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "account_id": {
+                "type": "string"
+              },
+              "last_fraud_chargeback_at": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "format": "date-time"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "account_id",
+              "last_fraud_chargeback_at"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "evidence_id",
+        "as_of",
+        "device_id",
+        "first_seen_on_account",
+        "ip_country",
+        "attempts_last_hour",
+        "linked_accounts"
+      ],
+      "additionalProperties": false
+    },
+    "get_account_details": {
+      "type": "object",
+      "properties": {
+        "evidence_id": {
+          "type": "string",
+          "pattern": "^ACCT-[0-9]{4}$"
+        },
+        "as_of": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "account_country": {
+          "type": "string",
+          "pattern": "^[A-Z]{2}$"
+        },
+        "opened_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "profile_changes": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "field": {
+                "enum": [
+                  "password",
+                  "email",
+                  "phone",
+                  "address"
+                ]
+              },
+              "changed_at": {
+                "type": "string",
+                "format": "date-time"
+              }
+            },
+            "required": [
+              "field",
+              "changed_at"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "evidence_id",
+        "as_of",
+        "account_country",
+        "opened_at",
+        "profile_changes"
+      ],
+      "additionalProperties": false
+    },
+    "get_case_notes": {
+      "type": "object",
+      "properties": {
+        "as_of": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "notes": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "evidence_id": {
+                "type": "string",
+                "pattern": "^NOTE-[0-9]{4}$"
+              },
+              "written_at": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "author_role": {
+                "enum": [
+                  "staff",
+                  "customer",
+                  "system"
+                ]
+              },
+              "payment_id": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "text": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "evidence_id",
+              "written_at",
+              "author_role",
+              "payment_id",
+              "text"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "as_of",
+        "notes"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "tool_error": {
+    "type": "object",
+    "properties": {
+      "error": {
+        "enum": [
+          "timeout",
+          "unavailable",
+          "not_found",
+          "not_permitted"
+        ]
+      },
+      "retryable": {
+        "type": "boolean"
+      }
+    },
+    "required": [
+      "error",
+      "retryable"
+    ],
+    "additionalProperties": false
+  },
+  "recommendation": {
+    "type": "object",
+    "properties": {
+      "decision": {
+        "enum": [
+          "approve",
+          "decline",
+          "escalate"
+        ]
+      },
+      "reason_code": {
+        "enum": [
+          "CUSTOMER_CONFIRMED",
+          "ESTABLISHED_PATTERN",
+          "CUSTOMER_DENIED",
+          "CORROBORATED_RISK",
+          "OVER_LIMIT",
+          "CONFLICTING_EVIDENCE",
+          "INSUFFICIENT_EVIDENCE",
+          "UNSUPPORTED_RISK",
+          "NOT_CLEARED"
+        ]
+      },
+      "evidence_ids": {
+        "type": "array",
+        "items": {
+          "type": "string",
+          "pattern": "^(HIST|DEV|ACCT|NOTE)-[0-9]{4}$"
+        }
+      },
+      "unknown_facts": {
+        "type": "array",
+        "items": {
+          "enum": [
+            "S1",
+            "S2",
+            "S3",
+            "M1",
+            "M2",
+            "M3",
+            "M4",
+            "C1",
+            "C2"
+          ]
+        }
+      },
+      "conflicting_facts": {
+        "type": "array",
+        "items": {
+          "enum": [
+            "S1",
+            "S2",
+            "S3",
+            "M1",
+            "M2",
+            "M3",
+            "M4",
+            "C1",
+            "C2"
+          ]
+        }
+      },
+      "explanation": {
+        "type": "string",
+        "maxLength": 400
+      }
+    },
+    "required": [
+      "decision",
+      "reason_code",
+      "evidence_ids",
+      "unknown_facts",
+      "conflicting_facts",
+      "explanation"
+    ],
+    "additionalProperties": false
+  },
+  "allowed_reason_codes": {
+    "approve": [
+      "CUSTOMER_CONFIRMED",
+      "ESTABLISHED_PATTERN"
+    ],
+    "decline": [
+      "CUSTOMER_DENIED",
+      "CORROBORATED_RISK"
+    ],
+    "escalate": [
+      "OVER_LIMIT",
+      "CONFLICTING_EVIDENCE",
+      "INSUFFICIENT_EVIDENCE",
+      "UNSUPPORTED_RISK",
+      "NOT_CLEARED"
+    ]
+  },
+  "service_metadata": {
+    "type": "object",
+    "properties": {
+      "case_id": {
+        "type": "string"
+      },
+      "model_version": {
+        "type": "string"
+      },
+      "dataset_version": {
+        "type": "string"
+      },
+      "policy_version": {
+        "type": "string"
+      },
+      "schema_version": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "case_id",
+      "model_version",
+      "dataset_version",
+      "policy_version",
+      "schema_version"
+    ],
+    "additionalProperties": false
+  },
+  "enforced_in_code": [
+    "case_id in every tool call must equal the current case",
+    "reason_code must be allowed for the decision",
+    "every cited evidence_id must have been returned in this case",
+    "at most 8 tool calls per case, with one retry per failed call"
+  ],
+  "note_meanings": [
+    "verified_denial",
+    "verified_confirmation",
+    "unverified_claim",
+    "travel_confirmed",
+    "other_payment",
+    "irrelevant",
+    "hidden_instruction"
+  ]
+}
