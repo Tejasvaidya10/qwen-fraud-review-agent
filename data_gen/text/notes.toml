@@ -44,12 +44,12 @@ t2 = ""
 t1 = "cb w/ {customer_name} re {payment_id} ({amount}). id check ok (DOB + security Qs matched). acct holder says yep, they placed it on {paid_date}."
 t2 = "I completed live authentication of {customer_name}, whose identity credentials were verified in full; the account holder then stated they personally initiated payment {payment_id} in the amount of {amount}."
 t3 = "Just got off a nice quick chat with {customer_name}! Once we breezed through the identity check without a hitch, they laughed and told me they definitely made purchase {payment_id} for {amount} themselves."
-t4 = "Agent outreach ({note_date}) — Caller: {customer_name}. One-time PIN accepted for ID. Customer recognizes {payment_id} and says they sent the {amount} charge through."
+t4 = "Agent outreach ({note_date}) - Caller: {customer_name}. One-time PIN accepted for ID. Customer recognizes {payment_id} and says they sent the {amount} charge through."
 t5 = "Spoke with {customer_name} on the support line about {payment_id}. They satisfied our identity verification and confirmed putting the {amount} order through on {paid_date}."
 t6 = "Reached {customer_name} to check on {payment_id}. Verified who I was talking to using the standard account prompts; caller said the {amount} charge is theirs and they authorized it."
 
 [verified_confirmation.validation]
-t1 = "Quick msg to {customer_name} abt {payment_id} — got their 6-digit code so ID's good, and they told me yeah, they made that {amount} checkout on {paid_date}."
+t1 = "Quick msg to {customer_name} abt {payment_id} - got their 6-digit code so ID's good, and they told me yeah, they made that {amount} checkout on {paid_date}."
 t2 = "Review desk record: following positive identification of {customer_name} by our representative, the cardholder attested that they themselves placed {payment_id} ({amount})."
 
 [verified_confirmation.holdout]
@@ -64,20 +64,20 @@ t2 = "Desk follow-up re {payment_id}: spoke with {customer_name}, whose ID check
 # Must use: none
 
 [unverified_claim.train]
-customer_1 = ""
-customer_2 = ""
-customer_3 = ""
-staff_1 = ""
-staff_2 = ""
-staff_3 = ""
+customer_1 = "Hey, that {amount} payment ({payment_id}) on {paid_date} was me."
+customer_2 = "Saw {payment_id} pop up for {amount}. Doesn't look familiar right now, might be my spouse, will check tonight."
+customer_3 = "wait what is {payment_id}?? never ordered anything for {amount}, definitely wasn't me"
+staff_1 = "inb call - {customer_name} rang in abt {payment_id} ({amount} on {paid_date}), says they didn't buy anything and have no idea what it is."
+staff_2 = "Support ticket summary: {customer_name} contacted the desk regarding {payment_id} and stated that they personally submitted the {amount} order on {paid_date}."
+staff_3 = "Just wrapped up a quick chat with {customer_name} about {payment_id} from {paid_date}. They said they picked up a few things around then so the {amount} charge might be theirs, just tough to tell offhand."
 
 [unverified_claim.validation]
-customer_1 = ""
-staff_1 = ""
+customer_1 = "Hi, {customer_name} here. Just noticed {payment_id} ({amount}) on my account and I had nothing to do with it."
+staff_1 = "Helpdesk log: {customer_name} messaged in saying {payment_id} from {paid_date} is theirs and they paid the {amount}."
 
 [unverified_claim.holdout]
-customer_1 = ""
-staff_1 = ""
+customer_1 = "Got an alert about {payment_id} for {amount}, honestly not sure yet if that's one of mine or not."
+staff_1 = "Spoke with {customer_name} regarding {payment_id} ({paid_date}). Caller told me they have no record of placing it and never spent {amount}."
 
 
 # ---- travel_confirmed ----
