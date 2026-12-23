@@ -212,7 +212,7 @@ show(x) := sprintf("%.4f", [x]) if {
 	x != floor(x)
 }
 
-show(x) := sprintf("%d", [x]) if {
+show(x) := format_int(x, 10) if {
 	is_number(x)
 	x == floor(x)
 }

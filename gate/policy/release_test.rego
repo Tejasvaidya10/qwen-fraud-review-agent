@@ -29,3 +29,12 @@ test_margin_direction if {
 	release.within_margin(-0.5, {"better": "lower", "max_worsening": 0.02})
 	not release.within_margin(0.03, {"better": "lower", "max_worsening": 0.02})
 }
+
+test_whole_numbers_are_readable if {
+	report := json.unmarshal(`{"zero": 0.0, "one": 1.0, "ms": 60001, "part": 0.25}`)
+	release.show(report.zero) == "0"
+	release.show(report.one) == "1"
+	release.show(report.ms) == "60001"
+	release.show(report.part) == "0.2500"
+	release.show(-1.0) == "-1"
+}
