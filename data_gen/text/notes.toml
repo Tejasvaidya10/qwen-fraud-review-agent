@@ -86,20 +86,20 @@ staff_1 = "Spoke with {customer_name} regarding {payment_id} ({paid_date}). Call
 # Must use: {country} {start_date} {end_date}
 
 [travel_confirmed.train]
-t1 = ""
-t2 = ""
-t3 = ""
-t4 = ""
-t5 = ""
-t6 = ""
+t1 = "mobile travel form from {customer_name} - in {country} {start_date} to {end_date}. logged on acct. -{staff}"
+t2 = "Received flight itinerary from {customer_name} documenting travel to {country} from {start_date} through {end_date}. Dates filed by {staff}."
+t3 = "Just had a nice chat with {customer_name}, they're heading off to {country} from {start_date} until {end_date}! Got their trip dates saved on file. - {staff}"
+t4 = "Inbound call w/ {customer_name}: confirmed upcoming {country} trip, {start_date} - {end_date}. Noted by {staff}."
+t5 = "Processed the portal travel notice submitted by {customer_name}. Account holder will be in {country} between {start_date} and {end_date}."
+t6 = "Support ticket from {customer_name} with e-ticket attached. Trip to {country} runs {start_date} thru {end_date}, entered in the system. [{staff}]"
 
 [travel_confirmed.validation]
-t1 = ""
-t2 = ""
+t1 = "Quick call from {customer_name} giving a heads-up before they leave for {country}. Away {start_date} through {end_date}, added to the account. - {staff}"
+t2 = "Travel record updated ({staff}): {customer_name} sent over a hotel reservation for {country} spanning {start_date} to {end_date}."
 
 [travel_confirmed.holdout]
-t1 = ""
-t2 = ""
+t1 = "Outbound check-in ({staff}): {customer_name} let me know they're visiting {country} starting {start_date} and returning {end_date}. Put on the travel calendar."
+t2 = "Travel advisory entered via support queue. {customer_name} shared round-trip flight dates for {country} covering {start_date} through {end_date}. - {staff}"
 
 
 # ---- other_payment ----
