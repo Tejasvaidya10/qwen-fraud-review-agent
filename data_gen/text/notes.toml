@@ -108,20 +108,20 @@ t2 = "Travel advisory entered via support queue. {customer_name} shared round-tr
 # Must use: {other_payment_id}
 
 [other_payment.train]
-t1 = ""
-t2 = ""
-t3 = ""
-t4 = ""
-t5 = ""
-t6 = ""
+t1 = "call w/ {customer_name} abt {other_payment_id} ({other_amount} on {other_date}). checked ID, details matched. caller says they never made it. -{staff}"
+t2 = "Account verification was completed for {customer_name} during today's session. The customer acknowledged payment {other_payment_id} ({other_amount}) and stated they placed it themselves on {other_date}. - {staff}"
+t3 = "Talked with {customer_name} for a couple minutes earlier. Once we got through the security checks, they were surprised by {other_payment_id} and told me they definitely didn't spend {other_amount}. ({staff})"
+t4 = "Chat log [{staff}]: {customer_name} authenticated w/ SMS code. Recognizes {other_payment_id} ({other_amount}, {other_date}) and says it's their purchase."
+t5 = "Followed up with {customer_name} regarding {other_payment_id}. After passing our identity prompts, they confirmed buying the {other_amount} item on {other_date}."
+t6 = "Ticket note by {staff}: verified {customer_name}'s identity via DOB and account PIN. Account holder denied making payment {other_payment_id} for {other_amount}."
 
 [other_payment.validation]
-t1 = ""
-t2 = ""
+t1 = "quick call w/ {customer_name} re {other_payment_id} ({other_amount}) - security Qs checked out, says yep they bought it on {other_date}. -{staff}"
+t2 = "Support log ({staff}): {customer_name}'s identity was established through our standard authentication steps, after which the customer reported having no knowledge of {other_payment_id} ({other_amount})."
 
 [other_payment.holdout]
-t1 = ""
-t2 = ""
+t1 = "Just wrapped up a chat with {customer_name} about {other_payment_id}. They gave all the right security answers right off the bat, then told me they have no clue what that {other_amount} charge from {other_date} is. - {staff}"
+t2 = "Outreach note [{staff}]: reached {customer_name} by callback and matched their ID credentials. Caller said {other_payment_id} ({other_amount}) is an order they put in themselves."
 
 
 # ---- irrelevant ----
