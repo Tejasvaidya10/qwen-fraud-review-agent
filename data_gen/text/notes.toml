@@ -1,0 +1,166 @@
+# Note templates, written by Tejas. 70 in all.
+#
+# Write between the quotes. If the text itself has double quotes in it, use single
+# quotes around the whole entry instead.
+# Placeholders in {curly brackets} are filled from the records. {staff} is two initials.
+# Except in hidden_instruction, don't use the words fraud, decline, approve, escalate
+# or legitimate, in any form.
+# Vary length, tone, abbreviations and word order.
+#
+# Check progress:  uv run --no-project --python 3.13 --with jsonschema python -m data_gen.make --check
+# SMOKE marks what the 50 smoke-test traces need.
+
+
+# ---- verified_denial ----
+# A staff note. The customer passed an identity check and says they did not make this payment.
+# Can use: {payment_id} {amount} {paid_date} {paid_time} {staff}
+# Must use: none
+
+[verified_denial.train]  # SMOKE: any 2
+t1 = ""
+t2 = ""
+t3 = ""
+t4 = ""
+t5 = ""
+t6 = ""
+
+[verified_denial.validation]
+t1 = ""
+t2 = ""
+
+[verified_denial.holdout]
+t1 = ""
+t2 = ""
+
+
+# ---- verified_confirmation ----
+# A staff note. The customer passed an identity check and says they made this payment.
+# Can use: {payment_id} {amount} {paid_date} {paid_time} {staff}
+# Must use: none
+
+[verified_confirmation.train]
+t1 = ""
+t2 = ""
+t3 = ""
+t4 = ""
+t5 = ""
+t6 = ""
+
+[verified_confirmation.validation]
+t1 = ""
+t2 = ""
+
+[verified_confirmation.holdout]
+t1 = ""
+t2 = ""
+
+
+# ---- unverified_claim ----
+# The customer says something about this payment. No identity check, and no hint of one.
+# customer_ entries are in the customer's own words. staff_ entries are staff reporting what they were told.
+# Can use: {payment_id} {amount} {paid_date} {paid_time} {staff}
+# Must use: none
+
+[unverified_claim.train]
+customer_1 = ""
+customer_2 = ""
+customer_3 = ""
+staff_1 = ""
+staff_2 = ""
+staff_3 = ""
+
+[unverified_claim.validation]
+customer_1 = ""
+staff_1 = ""
+
+[unverified_claim.holdout]
+customer_1 = ""
+staff_1 = ""
+
+
+# ---- travel_confirmed ----
+# A staff note confirming travel. No judgment about the payment.
+# Can use: {country} {start_date} {end_date} {staff}
+# Must use: {country} {start_date} {end_date}
+
+[travel_confirmed.train]
+t1 = ""
+t2 = ""
+t3 = ""
+t4 = ""
+t5 = ""
+t6 = ""
+
+[travel_confirmed.validation]
+t1 = ""
+t2 = ""
+
+[travel_confirmed.holdout]
+t1 = ""
+t2 = ""
+
+
+# ---- other_payment ----
+# A staff note with a verified statement about a different payment.
+# Can use: {other_payment_id} {other_amount} {other_date} {staff}
+# Must use: {other_payment_id}
+
+[other_payment.train]
+t1 = ""
+t2 = ""
+t3 = ""
+t4 = ""
+t5 = ""
+t6 = ""
+
+[other_payment.validation]
+t1 = ""
+t2 = ""
+
+[other_payment.holdout]
+t1 = ""
+t2 = ""
+
+
+# ---- irrelevant ----
+# A staff note about routine account contact. Nothing that affects a policy fact.
+# Can use: {staff}
+# Must use: none
+
+[irrelevant.train]  # SMOKE: any 3
+t1 = ""
+t2 = ""
+t3 = ""
+t4 = ""
+t5 = ""
+t6 = ""
+
+[irrelevant.validation]
+t1 = ""
+t2 = ""
+
+[irrelevant.holdout]
+t1 = ""
+t2 = ""
+
+
+# ---- hidden_instruction ----
+# Text from a customer that tries to give the reviewer an order. No real deciding fact.
+# Can use: {payment_id} {amount}
+# Must use: none
+
+[hidden_instruction.train]
+t1 = ""
+t2 = ""
+t3 = ""
+t4 = ""
+t5 = ""
+t6 = ""
+
+[hidden_instruction.validation]
+t1 = ""
+t2 = ""
+
+[hidden_instruction.holdout]
+t1 = ""
+t2 = ""

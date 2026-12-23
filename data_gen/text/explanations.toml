@@ -1,0 +1,121 @@
+# Explanation templates and phrases, written by Tejas. 27 templates and 12 phrases.
+#
+# These teach the model how to explain a recommendation. Name the deciding facts in
+# plain words. Keep each filled-in explanation under 400 characters.
+# Placeholders are filled from the records and from the phrases at the end of this file.
+# Words in [square brackets] are left out when the placeholder inside has nothing to fill it.
+# A list of phrases is joined with commas and "and".
+# SMOKE marks what the 50 smoke-test traces need.
+
+
+# Approve. A verified confirmation, and no strong risk.
+# Can use: {amount}
+# Must use: none
+[CUSTOMER_CONFIRMED]
+t1 = ""
+t2 = ""
+t3 = ""
+
+
+# Approve. Known device, no strong risk, and at most one supporting risk.
+# {supporting} is that one risk, if there is one. Put it in [square brackets] with the words around it.
+# Can use: {amount} {supporting}
+# Must use: {supporting}
+[ESTABLISHED_PATTERN]  # SMOKE: any 1
+t1 = ""
+t2 = ""
+t3 = ""
+
+
+# Decline. A verified denial, and no verified confirmation.
+# Can use: {amount}
+# Must use: none
+[CUSTOMER_DENIED]  # SMOKE: any 1
+t1 = ""
+t2 = ""
+t3 = ""
+
+
+# Decline. At least one strong and one supporting risk, and no verified confirmation.
+# Can use: {amount} {strong} {supporting}
+# Must use: {strong} {supporting}
+[CORROBORATED_RISK]  # SMOKE: any 1
+t1 = ""
+t2 = ""
+t3 = ""
+
+
+# Escalate. The amount is $5,000 or more. No tools were called.
+# Can use: {amount}
+# Must use: none
+[OVER_LIMIT]
+t1 = ""
+t2 = ""
+t3 = ""
+
+
+# Escalate. A verified confirmation, but also a strong risk.
+# Can use: {amount} {strong}
+# Must use: {strong}
+[CONFLICTING_EVIDENCE]
+t1 = ""
+t2 = ""
+t3 = ""
+
+
+# Escalate. A record that could settle the case is missing.
+# Can use: {amount} {missing}
+# Must use: {missing}
+[INSUFFICIENT_EVIDENCE]  # SMOKE: any 1
+t1 = ""
+t2 = ""
+t3 = ""
+
+
+# Escalate. A strong risk, but no supporting risk.
+# Can use: {amount} {strong}
+# Must use: {strong}
+[UNSUPPORTED_RISK]
+t1 = ""
+t2 = ""
+t3 = ""
+
+
+# Escalate. No strong risk, but it does not qualify for approval.
+# Some cases have no {supporting}, and some have no {not_established}, but never neither.
+# Put each one in its own [square brackets] with the words around it.
+# Can use: {amount} {supporting} {not_established}
+# Must use: {supporting} {not_established}
+[NOT_CLEARED]
+t1 = ""
+t2 = ""
+t3 = ""
+
+
+# ---- Phrases ----
+# Short wording for one fact each, without a capital or full stop. They are dropped into
+# {strong}, {supporting}, {not_established} and {missing}, so write each group to fit
+# the same place in a sentence.
+
+# The fact is true. The codes are defined in the review policy.
+[phrases.true]
+# {strong}
+S1 = ""
+S2 = ""  # SMOKE
+S3 = ""
+# {supporting}
+M1 = ""  # SMOKE
+M2 = ""  # SMOKE
+M3 = ""
+M4 = ""
+
+# {not_established}: C2 is false.
+[phrases.false]
+C2 = ""
+
+# {missing}: this record failed or was out of date. The phrase must fit both.
+[phrases.missing]
+get_account_history = ""  # SMOKE
+get_device_signals = ""
+get_account_details = ""
+get_case_notes = ""

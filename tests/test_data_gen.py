@@ -1,0 +1,136 @@
+"""The generator, run with nonsense text and the evaluator standing in for label.py.
+
+Nothing here is training data. Output goes to a temporary folder.
+"""
+
+import json
+from types import SimpleNamespace
+
+import pytest
+
+from data_gen import config as c
+from data_gen import make, notes
+from data_gen.notes import Templates, TextError
+from evaluator import policy
+from evaluator.check_data import check_folder
+
+LABEL = SimpleNamespace(derive_facts=policy.derive_facts, decide=policy.decide)
+
+
+def nonsense(n):
+    return " ".join(f"zz{chr(97 + (n * k + k) % 26)}{chr(97 + (n + k * k) % 26)}{chr(97 + n // 26)}" for k in range(1, 9))
+
+
+def placeholder_templates():
+    """The real files' entries, each filled with nonsense and the placeholders it must use."""
+    t, n = Templates(), 0
+    for kind, by_split in t.notes.items():
+        for slots in by_split.values():
+            for name in slots:
+                n += 1
+                slots[name] = " ".join([nonsense(n), *(f"{{{p}}}" for p in sorted(notes.NOTE_KINDS[kind][1]))])
+    for code, (_, required) in notes.EXPLANATIONS.items():
+        for name in t.explanations[code]:
+            n += 1
+            t.explanations[code][name] = " ".join([nonsense(n), *(f"[qq {{{p}}}]" for p in sorted(required))])
+    for group, names in notes.PHRASES.items():
+        for name in names:
+            t.explanations["phrases"][group][name] = f"xx{name.lower()}"
+    return t
+
+
+@pytest.fixture(scope="module")
+def full(tmp_path_factory):
+    out = tmp_path_factory.mktemp("full")
+    return out, make.generate(out, placeholder_templates(), LABEL)
+
+
+def test_full_dataset_passes_the_data_checker(full):
+    out, by_split = full
+    rep = check_folder(out)
+    assert rep.errors == []
+    assert {s: len(x) for s, x in by_split.items()} == c.COUNTS
+    assert rep.warnings == []
+
+
+def test_mix(full):
+    _, by_split = full
+    for cases in by_split.values():
+        share = {d: sum(x["hidden"]["decision"] == d for x in cases) / len(cases) for d in ("approve", "decline", "escalate")}
+        assert 0.27 <= share["approve"] <= 0.43 and 0.22 <= share["decline"] <= 0.38 and 0.27 <= share["escalate"] <= 0.45, share
+    slow = {s for s, cases in by_split.items() for x in cases if x["hidden"]["pattern"] == "slow_takeover"}
+    assert slow == {"holdout"}
+
+
+def test_same_seed_same_files(full, tmp_path):
+    make.generate(tmp_path, placeholder_templates(), LABEL)
+    for path in full[0].iterdir():
+        assert path.read_bytes() == (tmp_path / path.name).read_bytes()
+
+
+def test_pairs_differ_only_where_they_should(full):
+    _, by_split = full
+    pairs = {}
+    for x in (x for cases in by_split.values() for x in cases):
+        if x["hidden"]["pair_id"]:
+            pairs.setdefault(x["hidden"]["pair_id"], []).append(x)
+    changed = 0
+    for a, b in pairs.values():
+        facts = [f for f in c.FACTS if a["hidden"]["facts"][f] != b["hidden"]["facts"][f]]
+        same = a["hidden"]["decision"] == b["hidden"]["decision"]
+        assert len(facts) == 1 or (not facts and same)
+        changed += len(facts)
+        assert a["case_summary"]["account_id"] == b["case_summary"]["account_id"]
+    assert (len(pairs), changed) == (100, 80)
+
+
+def test_smoke_set_needs_only_the_marked_text(tmp_path):
+    t = Templates()
+    filled = placeholder_templates()
+    for kind, n in notes.SMOKE_NOTES.items():
+        for name in list(t.notes[kind]["train"])[:n]:
+            t.notes[kind]["train"][name] = filled.notes[kind]["train"][name]
+    for code in notes.SMOKE_EXPLANATIONS:
+        t.explanations[code]["t1"] = filled.explanations[code]["t1"]
+    for group, name in notes.SMOKE_PHRASES:
+        t.explanations["phrases"][group][name] = filled.explanations["phrases"][group][name]
+    make.generate(tmp_path, t, LABEL, smoke=True)
+    assert check_folder(tmp_path).errors == []
+    assert len((tmp_path / "traces.jsonl").read_text().splitlines()) == c.SMOKE_COUNT
+
+
+def test_hidden_values_stay_out_of_traces(full):
+    for line in (full[0] / "traces.jsonl").read_text().splitlines():
+        row = json.loads(line)
+        shown = json.dumps(row["messages"][1:-1])
+        assert not any(k in shown for k in ("note_meanings", "true_outcome", "group_id", "GRP-", "PAIR-"))
+
+
+def test_missing_and_bad_text_is_listed(tmp_path):
+    t = placeholder_templates()
+    t.notes["irrelevant"]["train"]["t1"] = ""
+    t.notes["travel_confirmed"]["train"]["t2"] = "zz {payment_id}"
+    t.notes["verified_denial"]["holdout"]["t1"] = "zz declined"
+    t.explanations["NOT_CLEARED"]["t1"] = "zz {supporting} [{not_established}]"
+    with pytest.raises(TextError) as e:
+        make.generate(tmp_path, t, LABEL)
+    for part in ("[irrelevant.train]: t1", "can't use {payment_id}", "must use {country}, {end_date}, {start_date}",
+                 "can't use the word 'declined'", "put {supporting}"):
+        assert part in str(e.value)
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_wrong_label_stops_the_run(tmp_path):
+    def wrong(*args):
+        return {**policy.derive_facts(*args), "M3": True}
+    with pytest.raises(make.LabelMismatch, match="M3 should be False but label.py says True"):
+        make.generate(tmp_path, placeholder_templates(), SimpleNamespace(derive_facts=wrong, decide=policy.decide))
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_never_falls_back_to_the_evaluator(tmp_path, monkeypatch):
+    from data_gen import label
+    assert make.tejas_label is label
+    monkeypatch.setattr(label, "derive_facts", lambda *a: (_ for _ in ()).throw(NotImplementedError))
+    with pytest.raises(NotImplementedError):
+        make.generate(tmp_path, placeholder_templates())
