@@ -1,6 +1,7 @@
-"""Convert the merged model to MLX format on the Mac.
+"""Convert the merged model, or the base model it is compared with, to MLX format on the Mac.
 
 python mac_convert.py RUN_DIR/merged models/smoke-1-8bit --bits 8
+python mac_convert.py models/base models/base-8bit --bits 8 --base
 """
 
 import argparse
@@ -16,13 +17,16 @@ def main():
     parser.add_argument("merged", type=Path, help="merged folder downloaded from Drive")
     parser.add_argument("output", type=Path, help="new folder for the MLX model")
     parser.add_argument("--bits", type=int, choices=[4, 8, 16], default=8, help="16 keeps bfloat16")
+    parser.add_argument("--base", action="store_true", help="the folder is the untouched base model")
     args = parser.parse_args()
 
-    if not (args.merged / "MERGE_COMPLETE").exists():
+    if not args.base and not (args.merged / "MERGE_COMPLETE").exists():
         sys.exit(f"{args.merged} is not a finished merge, or the download is incomplete.")
     if args.output.exists():
         sys.exit(f"{args.output} already exists.")
     weights = sum(f.stat().st_size for f in args.merged.glob("*.safetensors"))
+    if not weights:
+        sys.exit(f"{args.merged} has no model weights.")
     index = args.merged / "model.safetensors.index.json"
     if index.exists():
         expected = set(json.loads(index.read_text())["weight_map"].values())

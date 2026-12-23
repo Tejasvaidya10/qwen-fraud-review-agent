@@ -12,7 +12,7 @@ from agent.tools import StoredCase
 from evaluator import policy
 
 VERSIONS = Versions("FIXTURE-model", "FIXTURE-data", load_config().policy_version)
-FAST = Config(version="FIXTURE", policy_version="1.0.0", prompt_version="1.0.0", max_tool_calls=8,
+FAST = Config(version="FIXTURE", policy_version="1.0.0", prompt_version="1.1.0", max_tool_calls=8,
               max_reply_tokens=512, tool_timeout_s=0.05, model_timeout_s=1, case_timeout_s=0.5)
 H, D, A, N = policy.TOOLS
 

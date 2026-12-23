@@ -1,7 +1,12 @@
 """Tests that need no GPU, model or server: python -m pytest smoke_test/tests"""
 
 import json
+import os
+import shutil
+import struct
+import subprocess
 import sys
+import zipfile
 from pathlib import Path
 
 import pytest
@@ -176,6 +181,40 @@ def test_first_reply_summary_counts_the_all_at_once_habit():
         "cases_that_need_no_tools": 2,
         "called_a_tool_anyway": 1,
     }
+
+
+def run_mac(folder, wanted, downloaded):
+    """Run run_mac.sh on a made-up download. The converter is replaced, so it stops there."""
+    header = json.dumps({"w": {"dtype": "F32", "shape": [1], "data_offsets": [0, 4]}}).encode()
+    files = {
+        "merged/model.safetensors": struct.pack("<Q", len(header)) + header + bytes(4),
+        "manifest.json": json.dumps({"fingerprint": {"run_name": downloaded}}),
+        "reference.jsonl": "",
+        "contract.json": "{}",
+    }
+    names = ("config.json", "tokenizer.json", "tokenizer_config.json", "chat_template.jinja")
+    files |= {f"merged/{name}": "{}" for name in names}
+    (folder / "bin").mkdir()
+    (folder / "bin" / "activate").write_text(f'PATH="{Path(sys.executable).parent}:$PATH"\n')
+    with zipfile.ZipFile(folder / "drive.zip", "w") as z:
+        for name, content in files.items():
+            z.writestr(f"{downloaded}/{name}", content)
+    shutil.copy(HERE.parent / "run_mac.sh", folder)
+    (folder / "mac_convert.py").write_text("raise SystemExit('converting')")
+    env = os.environ | {"DOWNLOADS": str(folder), "VENV": str(folder)}
+    done = subprocess.run(
+        ["bash", folder / "run_mac.sh", wanted], env=env, capture_output=True, text=True, timeout=60
+    )
+    return done.stdout
+
+
+def test_mac_script_refuses_another_runs_download(tmp_path):
+    (tmp_path / "right").mkdir()
+    (tmp_path / "wrong").mkdir()
+    assert "converting" in run_mac(tmp_path / "right", "main-2", "main-2")
+    output = run_mac(tmp_path / "wrong", "main-2", "main-1")
+    assert "from run main-1, not main-2" in output
+    assert "converting" not in output
 
 
 def test_notebook_is_up_to_date():

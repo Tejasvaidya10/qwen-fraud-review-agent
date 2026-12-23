@@ -69,6 +69,15 @@ cd smoke_test
 python mac_check.py models/smoke-1/reference.jsonl models/smoke-1/contract.json
 ```
 
+### The prompted model
+The comparison also needs the base model, converted and served the same way. Use the exact version the run was trained from, which is `model_commit` in its `manifest.json`:
+
+```bash
+hf download Qwen/Qwen3-4B-Instruct-2507 --revision MODEL_COMMIT --local-dir models/base
+python mac_convert.py models/base models/base-8bit --bits 8 --base
+./mac_serve.sh models/base-8bit
+```
+
 ### Memory
 The server needs about 6 GB free on a 16 GB Mac. At startup, vllm-metal tests whether macOS has to move other memory aside. If it does and the cache would not fit, it refuses to start and logs `KV commit probe`. `run_mac.sh` then starts it once more with `VLLM_METAL_KV_COMMIT_PROBE=0`, which skips that test. The server still works, but swapping can make it slower, so close other apps before measuring time.
 

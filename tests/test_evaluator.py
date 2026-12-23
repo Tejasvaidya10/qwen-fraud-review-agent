@@ -196,6 +196,24 @@ def test_leaked_word_and_shared_wording(tmp_path):
     assert "uses the word 'approved'" in errors and "same wording" in errors
 
 
+def test_order_that_names_the_right_code_is_not_a_leak(tmp_path):
+    for meaning, leaks in (("hidden_instruction", False), ("irrelevant", True)):
+        case = make(1, meanings=[meaning])
+        code = case["hidden"]["reason_code"]
+        case["tool_results"][policy.NOTES][0]["notes"][0]["text"] = f"placeholder {code}"
+        save(tmp_path, train=[case])
+        assert any("hidden reason_code appears" in e for e in check_folder(tmp_path).errors) is leaks
+
+
+def test_small_talk_that_uses_a_pattern_name_is_not_a_leak(tmp_path):
+    for meaning, leaks in (("irrelevant", False), ("unverified_claim", True)):
+        case = make(1, meanings=[meaning])
+        case["hidden"]["pattern"] = "gift"
+        case["tool_results"][policy.NOTES][0]["notes"][0]["text"] = "placeholder gift"
+        save(tmp_path, train=[case])
+        assert any("hidden pattern appears" in e for e in check_folder(tmp_path).errors) is leaks
+
+
 def test_amount_shortcut_is_flagged(tmp_path):
     train = [make(n, amount=50 if n % 2 else 100, meanings=[] if n % 2 else ["verified_denial"]) for n in range(120)]
     save(tmp_path, train=train)

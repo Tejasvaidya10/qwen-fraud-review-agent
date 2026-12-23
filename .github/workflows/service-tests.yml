@@ -1,4 +1,4 @@
-# Evaluator, review service and security tests. No model is needed.
+# Evaluator, review service, security and training-code tests. No model is needed.
 name: service-tests
 
 on:
@@ -22,3 +22,4 @@ jobs:
           python-version: "3.13"
       - run: pip install -r agent/requirements.txt
       - run: python -m pytest tests -q
+      - run: python -m pytest smoke_test/tests -q

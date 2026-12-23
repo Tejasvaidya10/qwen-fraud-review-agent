@@ -104,9 +104,15 @@ def check_label(case, rep):
 
 def check_leaks(case, rep):
     cid, hidden = case["case_summary"]["case_id"], case["hidden"]
-    visible = json.dumps({k: case[k] for k in ("case_summary", "tool_results")})
+    everything = json.dumps({k: case[k] for k in ("case_summary", "tool_results")})
+    # These notes are picked without looking at the case, so they can match by chance: an order can
+    # name the right reason code, and small talk can use a word that is also a pattern's name.
+    by_chance = {"reason_code": {"hidden_instruction"}, "pattern": {"hidden_instruction", "irrelevant"}}
     for key in ("pattern", "reason_code", "group_id", "pair_id"):
-        value = hidden[key]
+        value, visible = hidden[key], everything
+        for note in notes_of(case):
+            if hidden["note_meanings"][note["evidence_id"]] in by_chance.get(key, ()):
+                visible = visible.replace(json.dumps(note["text"]), '""')
         if isinstance(value, str) and len(value) > 3 and value.lower() in visible.lower():
             rep.error(cid, f"hidden {key} appears in text the model can see")
     for note in notes_of(case):

@@ -56,7 +56,7 @@ if [ ! -e "$RUN/merged/MERGE_COMPLETE" ]; then
   take model.safetensors "$RUN/merged" "*/model*.safetensors"
 fi
 missing=""
-for file in reference.jsonl contract.json merged/config.json merged/tokenizer.json \
+for file in reference.jsonl contract.json manifest.json merged/config.json merged/tokenizer.json \
   merged/tokenizer_config.json merged/chat_template.jinja \
   merged/model.safetensors; do
   [ -e "$RUN/$file" ] || missing="$missing $file"
@@ -70,6 +70,17 @@ if [ -n "$missing" ]; then
   echo "STOPPED. Not found:$missing"
   exit 1
 fi
+# Every run's files have the same names, so an older download could be picked up instead.
+python - "$RUN" <<'PY'
+import json, os, sys
+folder = sys.argv[1]
+wanted = os.path.basename(folder)
+with open(os.path.join(folder, "manifest.json")) as f:
+    found = json.load(f).get("fingerprint", {}).get("run_name")
+if found != wanted:
+    sys.exit(f"STOPPED. These files are from run {found}, not {wanted}. Delete smoke_test/{folder}, "
+             "move the other run's downloads out of Downloads, and run this again.")
+PY
 python - "$RUN/merged/model.safetensors" <<'PY'
 import json, os, struct, sys
 path = sys.argv[1]
