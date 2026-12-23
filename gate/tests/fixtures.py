@@ -4,12 +4,11 @@ Nothing generated here is committed. The files go to a temporary folder, every
 case ID starts with FIXTURE, and the manifest says "fixture": true, which the
 real config refuses to release. The records hold IDs only, with no case text.
 
-To see the gate work:  python gate/tests/fixtures.py OUTPUT_FOLDER
+gate/demo.py uses these to show the gate passing and blocking releases.
 """
 import hashlib
 import json
 import random
-import sys
 from pathlib import Path
 
 GATE = Path(__file__).resolve().parents[1]
@@ -86,10 +85,7 @@ class Repo:
             "behavior_labels": self.write("data/behavior_labels.jsonl", self.behavior_labels),
             "eval_config": self.write("data/eval_config.json", {"fixture": True}),
         }
-        config = json.loads((GATE / "config.json").read_text())
-        self.config = config["gate_config"]
-        self.config.update(thresholds_status="final", allow_fixtures=True)
-        self.config["measurement"]["bootstrap_resamples"] = 200
+        self.config = json.loads((GATE / "tests" / "fixture_config.json").read_text())["gate_config"]
         self.config["pins"] = {
             **VERSIONS,
             "labels_sha256": self.files["labels"]["sha256"],
@@ -143,24 +139,3 @@ class Repo:
         manifest.setdefault("behavior_results", self.write(f"{folder}/behavior_results.jsonl", behavior))
         self.write(f"{folder}/manifest.json", manifest)
         return name
-
-
-def main(folder):
-    sys.path.insert(0, str(GATE))
-    from release_gate.__main__ import main as gate
-
-    repo = Repo(folder)
-    repo.add_release("better")
-    repo.add_release("worse", error_rate=0.12, seed=2)
-    common = ["--root", str(repo.root), "--config", str(repo.config_path)]
-    first = gate(["promote", "better", *common, "--out", str(repo.root / "out-better")])
-    second = gate(["check", "worse", *common, "--out", str(repo.root / "out-worse")])
-    ok = (first, second) == (0, 1)
-    print("Demo:", "the gate passed the better fixture and blocked the worse one." if ok else "UNEXPECTED RESULT")
-    return 0 if ok else 1
-
-
-if __name__ == "__main__":
-    if len(sys.argv) != 2:
-        sys.exit(__doc__)
-    sys.exit(main(sys.argv[1]))

@@ -5,7 +5,7 @@ from fixtures import GATE, make_labels, make_result
 from release_gate import metrics
 from release_gate.inputs import Contract
 
-MEASUREMENT = json.loads((GATE / "config.json").read_text())["gate_config"]["measurement"]
+MEASUREMENT = json.loads((GATE / "tests" / "fixture_config.json").read_text())["gate_config"]["measurement"]
 CONTRACT = Contract()
 
 

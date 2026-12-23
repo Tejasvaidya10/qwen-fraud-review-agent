@@ -2,7 +2,8 @@
 import json
 
 import pytest
-from fixtures import GATE, Repo, main as demo
+from demo import SCENARIOS, run_all
+from fixtures import GATE, Repo
 from release_gate.__main__ import main
 
 
@@ -25,11 +26,17 @@ def test_good_release_passes_and_says_what_it_skipped(repo):
     assert "no model has passed yet" in decision["skipped"][0]
 
 
-def test_worse_release_is_blocked_with_reasons(tmp_path, capsys):
-    assert demo(tmp_path) == 0
-    text = capsys.readouterr().out
-    assert "WORSE_THAN_LAST_PASSING" in text and "policy_action_accuracy changed by" in text
-    assert json.loads((tmp_path / "releases/last_passing.json").read_text())["release_id"] == "better"
+def test_demo_scenarios_each_give_the_expected_answer(tmp_path):
+    rows = run_all(tmp_path)
+    assert [r["name"] for r in rows if not r["as_expected"]] == []
+    # Every blocked scenario shows a different reason.
+    reasons = [s.reason for s in SCENARIOS if s.reason]
+    assert len(reasons) == len(set(reasons)) == len(SCENARIOS) - 1
+
+
+def test_promote_records_the_passing_release(repo):
+    assert gate(repo, repo.add_release("good"), "promote")[0] == 0
+    assert json.loads((repo.root / "releases/last_passing.json").read_text())["release_id"] == "good"
 
 
 def test_blocked_release_is_not_promoted(repo):
@@ -37,10 +44,16 @@ def test_blocked_release_is_not_promoted(repo):
     assert json.loads((repo.root / "releases/last_passing.json").read_text())["release_id"] is None
 
 
-def test_real_config_blocks_everything_for_now(repo):
+def test_real_config_never_accepts_made_up_results(repo):
     code, codes, _ = gate(repo, repo.add_release("good"), config=GATE / "config.json")
     assert code == 1
-    assert {"THRESHOLDS_NOT_FINAL", "FIXTURE_RESULTS", "VERSION_NOT_PINNED"} <= codes
+    assert "FIXTURE_RESULTS" in codes
+
+
+def test_placeholder_limits_block(repo):
+    repo.config["thresholds_status"] = "placeholder"
+    repo.save_config()
+    assert gate(repo, repo.add_release("good"))[1] == {"THRESHOLDS_NOT_FINAL"}
 
 
 def drop_case(m, results, b):
