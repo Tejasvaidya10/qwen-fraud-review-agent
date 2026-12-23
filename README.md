@@ -9,7 +9,7 @@ The project asks two questions:
 
 If the simpler approach wins, that is the result I will report.
 
-> **Status: in progress.** The code below runs and is tested. The full dataset, the main training run and the final comparison are not done, so **there are no quality results yet**. Gaps are marked _pending_.
+> **Status: in progress.** The code below runs and is tested. The dataset and the handwritten challenge cases are built. The main training run and the final comparison are not finished, so **there are no quality results yet**. Gaps are marked _pending_.
 >
 > All cases are simulated. Nothing here shows how a model would perform on real fraud.
 
@@ -78,7 +78,7 @@ flowchart TB
 | [`smoke_test/`](smoke_test) | Training code, a small trial run, model conversion and Mac serving |
 | [`agent/`](agent) | The review service and batch evaluation |
 | [`baseline/`](baseline) | The same policy as ordinary code, with no language model |
-| [`comparison/`](comparison) | Compares methods case by case, with confidence intervals |
+| [`comparison/`](comparison) | Compares methods case by case and writes the final report with charts |
 | [`gate/`](gate) | The release gate: Python metrics and Open Policy Agent rules |
 
 ## Design choices
@@ -93,7 +93,7 @@ flowchart TB
 
 ### Final comparison: _pending_
 
-To be run once on 200 held-out cases, with 95% confidence intervals.
+To be run once on 200 held-out cases, with 95% confidence intervals. The 30 challenge cases will be reported separately.
 
 | Metric | Rules | Prompted Qwen | Fine-tuned Qwen |
 |---|---|---|---|
@@ -158,7 +158,7 @@ You need a Google account for Colab, and an Apple silicon Mac with macOS 15 or l
 
 1. **Train:** follow [`training/README.md`](training/README.md) for the main run. For a short trial first, use the smoke test in [`smoke_test/README.md`](smoke_test/README.md), which also covers converting and serving the model on the Mac.
 2. **Review cases:** start the model server and the service with [`agent/README.md`](agent/README.md).
-3. **Compare methods:** see [`baseline/README.md`](baseline/README.md).
+3. **Compare methods:** run the rules with [`baseline/README.md`](baseline/README.md), then make the report with [`comparison/README.md`](comparison/README.md).
 4. **Gate a release:** see [`gate/README.md`](gate/README.md).
 
 The trained adapter: _pending_
@@ -174,7 +174,11 @@ The trained adapter: _pending_
 
 I used Claude, Anthropic's AI model, heavily on this project.
 
-- **Tejas Vaidya:** the project plan, the policy labeler ([`data_gen/label.py`](data_gen/label.py)), and the note and explanation templates ([`data_gen/text/`](data_gen/text)), which are still being completed. Some of that text is drawn from my own earlier writing. A handwritten challenge set is _pending_.
+- **Tejas Vaidya:** the project plan, the policy labeler ([`data_gen/label.py`](data_gen/label.py)), and the note and explanation templates ([`data_gen/text/`](data_gen/text)). Some of that text is drawn from my own earlier writing. I also wrote the 30 challenge cases, which are kept apart from training.
 - **Claude:** most of the code, including the generator, evaluator, training and serving scripts, review service, baseline and release gate, plus the system prompt and tool descriptions. It also made small format changes to the labeler. I set the goals and approved the changes.
 
 The base model is [Qwen3-4B-Instruct-2507](https://huggingface.co/Qwen/Qwen3-4B-Instruct-2507) by the Qwen team, under Apache 2.0.
+
+## License
+
+[MIT](LICENSE). The base model has its own license, Apache 2.0.
