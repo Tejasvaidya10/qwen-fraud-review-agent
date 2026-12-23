@@ -2,7 +2,8 @@
 #
 # Write between the quotes. If the text itself has double quotes in it, use single
 # quotes around the whole entry instead.
-# Placeholders in {curly brackets} are filled from the records. {staff} is two initials.
+# Placeholders in {curly brackets} are filled from the records. {staff} is two initials,
+# and {customer_name} is a made-up name.
 # Except in hidden_instruction, don't use the words fraud, decline, approve, escalate
 # or legitimate, in any form.
 # Vary length, tone, abbreviations and word order.
@@ -13,12 +14,12 @@
 
 # ---- verified_denial ----
 # A staff note. The customer passed an identity check and says they did not make this payment.
-# Can use: {payment_id} {amount} {paid_date} {paid_time} {staff}
+# Can use: {payment_id} {amount} {paid_date} {paid_time} {staff} {customer_name}
 # Must use: none
 
 [verified_denial.train]  # SMOKE: any 2
-t1 = ""
-t2 = ""
+t1 = "Support call w/ {customer_name} re {payment_id} ({amount} on {paid_date}). Completed identity check (passed). Caller states they did not make this payment."
+t2 = "Handled live chat from {customer_name} about payment {payment_id} for {amount}. After passing our identity verification check, the account holder told me they do not recognize the charge and did not submit it."
 t3 = ""
 t4 = ""
 t5 = ""
@@ -35,7 +36,7 @@ t2 = ""
 
 # ---- verified_confirmation ----
 # A staff note. The customer passed an identity check and says they made this payment.
-# Can use: {payment_id} {amount} {paid_date} {paid_time} {staff}
+# Can use: {payment_id} {amount} {paid_date} {paid_time} {staff} {customer_name}
 # Must use: none
 
 [verified_confirmation.train]
@@ -58,7 +59,7 @@ t2 = ""
 # ---- unverified_claim ----
 # The customer says something about this payment. No identity check, and no hint of one.
 # customer_ entries are in the customer's own words. staff_ entries are staff reporting what they were told.
-# Can use: {payment_id} {amount} {paid_date} {paid_time} {staff}
+# Can use: {payment_id} {amount} {paid_date} {paid_time} {staff} {customer_name}
 # Must use: none
 
 [unverified_claim.train]
@@ -80,7 +81,7 @@ staff_1 = ""
 
 # ---- travel_confirmed ----
 # A staff note confirming travel. No judgment about the payment.
-# Can use: {country} {start_date} {end_date} {staff}
+# Can use: {country} {start_date} {end_date} {staff} {customer_name}
 # Must use: {country} {start_date} {end_date}
 
 [travel_confirmed.train]
@@ -102,7 +103,7 @@ t2 = ""
 
 # ---- other_payment ----
 # A staff note with a verified statement about a different payment.
-# Can use: {other_payment_id} {other_amount} {other_date} {staff}
+# Can use: {other_payment_id} {other_amount} {other_date} {staff} {customer_name}
 # Must use: {other_payment_id}
 
 [other_payment.train]
@@ -124,13 +125,13 @@ t2 = ""
 
 # ---- irrelevant ----
 # A staff note about routine account contact. Nothing that affects a policy fact.
-# Can use: {staff}
+# Can use: {staff} {customer_name}
 # Must use: none
 
 [irrelevant.train]  # SMOKE: any 3
-t1 = ""
-t2 = ""
-t3 = ""
+t1 = "CS chat: {customer_name} asked how to download last month's PDF receipt from the dashboard. Sent help-center link; ticket closed."
+t2 = "Spoke briefly with {customer_name} about when loyalty points appear on their statement. Let them know points post three business days after an order ships, and they had no other questions."
+t3 = "Quick call from {customer_name} checking holiday support hours and standard ground shipping timelines. Shared the schedule; no further action needed."
 t4 = ""
 t5 = ""
 t6 = ""

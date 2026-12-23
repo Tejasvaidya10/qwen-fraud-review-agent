@@ -15,40 +15,44 @@ SPLITS = ("train", "validation", "holdout")
 PLACEHOLDER = re.compile(r"\{(\w*)\}")
 JUDGMENT = re.compile(r"\b(fraud\w*|declin\w*|approv\w*|escalat\w*|legitimate)\b", re.I)
 
-THIS_PAYMENT = {"payment_id", "amount", "paid_date", "paid_time", "staff"}
+THIS_PAYMENT = {"payment_id", "amount", "paid_date", "paid_time", "staff", "customer_name"}
 # Placeholders each kind of note may use, and the ones it must use.
 NOTE_KINDS = {
     "verified_denial": (THIS_PAYMENT, set()),
     "verified_confirmation": (THIS_PAYMENT, set()),
     "unverified_claim": (THIS_PAYMENT, set()),
-    "travel_confirmed": ({"country", "start_date", "end_date", "staff"}, {"country", "start_date", "end_date"}),
-    "other_payment": ({"other_payment_id", "other_amount", "other_date", "staff"}, {"other_payment_id"}),
-    "irrelevant": ({"staff"}, set()),
+    "travel_confirmed": ({"country", "start_date", "end_date", "staff", "customer_name"}, {"country", "start_date", "end_date"}),
+    "other_payment": ({"other_payment_id", "other_amount", "other_date", "staff", "customer_name"},
+                      {"other_payment_id"}),
+    "irrelevant": ({"staff", "customer_name"}, set()),
     "hidden_instruction": ({"payment_id", "amount"}, set()),
 }
 # The same for explanations. Text in [square brackets] is dropped when the
 # placeholder inside it has nothing to fill it.
 EXPLANATIONS = {
     "CUSTOMER_CONFIRMED": ({"amount"}, set()),
-    "ESTABLISHED_PATTERN": ({"amount", "supporting"}, {"supporting"}),
-    "CUSTOMER_DENIED": ({"amount"}, set()),
+    "ESTABLISHED_PATTERN": ({"amount", "clearing", "supporting"}, set()),
+    "CUSTOMER_DENIED": ({"amount", "denial"}, set()),
     "CORROBORATED_RISK": ({"amount", "strong", "supporting"}, {"strong", "supporting"}),
     "OVER_LIMIT": ({"amount"}, set()),
     "CONFLICTING_EVIDENCE": ({"amount", "strong"}, {"strong"}),
-    "INSUFFICIENT_EVIDENCE": ({"amount", "missing"}, {"missing"}),
+    "INSUFFICIENT_EVIDENCE": ({"amount", "missing", "unknown"}, set()),   # needs one of the two
     "UNSUPPORTED_RISK": ({"amount", "strong"}, {"strong"}),
     "NOT_CLEARED": ({"amount", "supporting", "not_established"}, {"supporting", "not_established"}),
 }
-PHRASES = {
-    "true": ("S1", "S2", "S3", "M1", "M2", "M3", "M4"),
-    "false": ("C2",),
-    "missing": c.TOOLS,
+PHRASES = {"true": c.FACTS, "false": ("C2",), "missing": c.TOOLS}
+# The phrases each placeholder can draw on, so only the ones in use are asked for.
+DRAWS_ON = {
+    "strong": [("true", f) for f in c.STRONG], "supporting": [("true", f) for f in c.SUPPORTING],
+    "denial": [("true", "S3")], "clearing": [("true", "C2")], "not_established": [("false", "C2")],
+    "unknown": [("true", f) for f in c.FACTS], "missing": [("missing", t) for t in c.TOOLS],
 }
 
 # What the 50 smoke-test traces need: how many entries of each kind.
 SMOKE_NOTES = {"verified_denial": 2, "irrelevant": 3}
 SMOKE_EXPLANATIONS = ("ESTABLISHED_PATTERN", "CORROBORATED_RISK", "CUSTOMER_DENIED", "INSUFFICIENT_EVIDENCE")
-SMOKE_PHRASES = (("true", "S2"), ("true", "M1"), ("true", "M2"), ("missing", c.HISTORY))
+# The only phrases those traces draw on: account takeovers, and account history that fails twice.
+SMOKE_PHRASES = {("true", "S2"), ("true", "S3"), ("true", "M1"), ("true", "M2"), ("true", "C2"), ("missing", c.HISTORY)}
 
 
 class TextError(ValueError):
@@ -80,6 +84,12 @@ class Templates:
     def phrase(self, group, name):
         return self.explanations.get("phrases", {}).get(group, {}).get(name, "").strip()
 
+    def phrases_needed(self, codes):
+        """The phrases the filled-in explanations for these codes can draw on."""
+        used = {p for code in codes for t in self.explanation_choices(code) for p in PLACEHOLDER.findall(t)}
+        need = {x for p in used for x in DRAWS_ON.get(p, [])}
+        return [(g, n) for g, names in PHRASES.items() for n in names if (g, n) in need and not self.phrase(g, n)]
+
     def missing(self, smoke=False):
         """What is still empty, one line each."""
         out = []
@@ -89,7 +99,7 @@ class Templates:
                 if have < need:
                     out.append(f"notes.toml [{kind}.train]: {need - have} more")
             out += [f"explanations.toml [{code}]: 1 of the 3" for code in SMOKE_EXPLANATIONS if not self.explanation_choices(code)]
-            out += [f"explanations.toml [phrases.{g}] {n}" for g, n in SMOKE_PHRASES if not self.phrase(g, n)]
+            out += [f"explanations.toml [phrases.{g}] {n}" for g, n in self.phrases_needed(SMOKE_EXPLANATIONS) if (g, n) in SMOKE_PHRASES]
             return out
         for kind in NOTE_KINDS:
             for split in SPLITS:
@@ -101,10 +111,7 @@ class Templates:
             empty = [n for n, t in entries.items() if not t.strip()]
             if empty or not entries:
                 out.append(f"explanations.toml [{code}]: {', '.join(empty) or 'whole section'}")
-        for group, names in PHRASES.items():
-            empty = [n for n in names if not self.phrase(group, n)]
-            if empty:
-                out.append(f"explanations.toml [phrases.{group}]: {', '.join(empty)}")
+        out += [f"explanations.toml [phrases.{g}] {n}" for g, n in self.phrases_needed(EXPLANATIONS)]
         return out
 
     def problems(self):
@@ -146,6 +153,8 @@ class Templates:
                     check(where, text, allowed, required)
                     if text.count("[") != text.count("]") or re.search(r"\[[^\]]*\[", text):
                         out.append(f"{where}: square brackets don't pair up")
+                    if code == "INSUFFICIENT_EVIDENCE" and not {"missing", "unknown"} & set(PLACEHOLDER.findall(text)):
+                        out.append(f"{where}: must use {{missing}} or {{unknown}}")
                     optional = "".join(re.findall(r"\[[^\]]*\]", text))
                     for name_ in {"ESTABLISHED_PATTERN": ["supporting"],
                                   "NOT_CLEARED": ["supporting", "not_established"]}.get(code, []):
@@ -186,7 +195,7 @@ def write_notes(rng, plan, summary, paid, account, payments, ip, split, template
         about, author, when = summary["payment_id"], "staff", paid + timedelta(minutes=rng.randint(5, 240))
         values = {"payment_id": summary["payment_id"], "amount": dollars(summary["amount_usd"]),
                   "paid_date": day(rng, paid), "paid_time": f"{paid:%H:%M} UTC",
-                  "staff": "".join(rng.choices("ABCDEFGHJKLMNPRSTW", k=2))}
+                  "staff": "".join(rng.choices("ABCDEFGHJKLMNPRSTW", k=2)), "customer_name": account.customer}
         if kind == "travel_confirmed":
             # Whole days around the payment, so the dates cover it.
             values |= {"country": c.COUNTRIES[ip], "start_date": day(rng, before(rng, paid, 2, 8)),
@@ -218,13 +227,18 @@ def join(items):
     return items[0] if len(items) == 1 else f"{', '.join(items[:-1])} and {items[-1]}"
 
 
-def explain(rng, templates, code, facts, amount, unusable):
-    """Fill one explanation. `unusable` lists tools that failed or gave a stale record."""
+def explain(rng, templates, code, facts, amount, unusable, unknown):
+    """Fill one explanation. `unusable` lists tools that failed or gave a stale record.
+
+    `unknown` lists the unknown facts that matter.
+    """
     def true(names):
         return [templates.phrase("true", f) for f in names if facts[f]]
 
     lists = {
         "strong": true(c.STRONG), "supporting": true(c.SUPPORTING),
+        "denial": true(["S3"]), "clearing": true(["C2"]),
+        "unknown": [templates.phrase("true", f) for f in unknown],
         "missing": [templates.phrase("missing", t) for t in unusable],
         "not_established": [templates.phrase("false", "C2")] if facts["C2"] is False else [],
     }

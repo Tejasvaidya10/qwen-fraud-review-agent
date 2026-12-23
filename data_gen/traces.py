@@ -103,14 +103,13 @@ class Investigation:
 
 
 def unknown_that_matter(state, facts):
-    """Unknown facts that would change the outcome if they were known."""
+    """Unknown facts the outcome depends on, including ones a rule only needs to be known."""
     options = [(True, False) if facts[f] is None else (facts[f],) for f in c.FACTS]
     out = []
     for i, fact in enumerate(c.FACTS):
         if facts[fact] is None:
             for values in product(*options):
-                flipped = values[:i] + (not values[i],) + values[i + 1:]
-                if state.outcome(values) != state.outcome(flipped):
+                if len({state.outcome(values[:i] + (v,) + values[i + 1:]) for v in (True, False, None)}) > 1:
                     out.append(fact)
                     break
     return out
@@ -141,7 +140,8 @@ def cited(state, facts, code):
 def recommend(rng, state, templates):
     facts = state.facts()
     decision, code = state.label.decide(state.amount, facts)
-    unknown = unknown_that_matter(state, facts) if code == "INSUFFICIENT_EVIDENCE" else []
+    # Leave out facts whose tools were never tried, since nothing showed they can't be settled.
+    unknown = [f for f in unknown_that_matter(state, facts) if not state.open(f)] if code == "INSUFFICIENT_EVIDENCE" else []
     unusable = [t for t in c.TOOLS if state.lost(t) and any(t in c.SOURCES[f] for f in unknown)]
     return {
         "decision": decision,
@@ -149,7 +149,7 @@ def recommend(rng, state, templates):
         "evidence_ids": cited(state, facts, code),
         "unknown_facts": unknown,
         "conflicting_facts": [f for f in (*c.STRONG, "C1") if facts[f]] if code == "CONFLICTING_EVIDENCE" else [],
-        "explanation": explain(rng, templates, code, facts, state.amount, unusable),
+        "explanation": explain(rng, templates, code, facts, state.amount, unusable, unknown),
     }
 
 

@@ -48,13 +48,15 @@ class Account:
     home: str                                  # shipping address used before
     other_device: str                          # a device that is not under review
     addresses: list = field(default_factory=list)
+    customer: str = ""                         # only ever appears in notes
 
 
 def make_account(rng, ids, paid, new: bool) -> Account:
     opened = before(rng, paid, 3, 25) if new else before(rng, paid, 420, 2600)
     country = rng.choices(list(c.COUNTRIES), weights=[8] + [1] * (len(c.COUNTRIES) - 1))[0]
     return Account(ids.new("ACC"), country, opened, ids.new("ADR"), ids.new("DVC"),
-                   [ids.new("ADR") for _ in range(rng.randint(0, 2))])
+                   [ids.new("ADR") for _ in range(rng.randint(0, 2))],
+                   f"{rng.choice(c.FIRST_NAMES)} {rng.choice(c.LAST_NAMES)}")
 
 
 @dataclass

@@ -17,8 +17,20 @@ from evaluator.check_data import check_folder
 LABEL = SimpleNamespace(derive_facts=policy.derive_facts, decide=policy.decide)
 
 
+EXTRA = {"INSUFFICIENT_EVIDENCE": ["missing"], "ESTABLISHED_PATTERN": ["clearing", "supporting"], "CUSTOMER_DENIED": ["denial"]}
+
+
 def nonsense(n):
     return " ".join(f"zz{chr(97 + (n * k + k) % 26)}{chr(97 + (n + k * k) % 26)}{chr(97 + n // 26)}" for k in range(1, 9))
+
+
+def empty_templates():
+    """The real files' entries with the text removed."""
+    def clear(x):
+        return {k: clear(v) for k, v in x.items()} if isinstance(x, dict) else ""
+    t = Templates()
+    t.notes, t.explanations = clear(t.notes), clear(t.explanations)
+    return t
 
 
 def placeholder_templates():
@@ -32,7 +44,7 @@ def placeholder_templates():
     for code, (_, required) in notes.EXPLANATIONS.items():
         for name in t.explanations[code]:
             n += 1
-            t.explanations[code][name] = " ".join([nonsense(n), *(f"[qq {{{p}}}]" for p in sorted(required))])
+            t.explanations[code][name] = " ".join([nonsense(n), *(f"[qq {{{p}}}]" for p in sorted(required or EXTRA.get(code, ())))])
     for group, names in notes.PHRASES.items():
         for name in names:
             t.explanations["phrases"][group][name] = f"xx{name.lower()}"
@@ -85,7 +97,7 @@ def test_pairs_differ_only_where_they_should(full):
 
 
 def test_smoke_set_needs_only_the_marked_text(tmp_path):
-    t = Templates()
+    t = empty_templates()
     filled = placeholder_templates()
     for kind, n in notes.SMOKE_NOTES.items():
         for name in list(t.notes[kind]["train"])[:n]:
@@ -134,3 +146,26 @@ def test_never_falls_back_to_the_evaluator(tmp_path, monkeypatch):
     monkeypatch.setattr(label, "derive_facts", lambda *a: (_ for _ in ()).throw(NotImplementedError))
     with pytest.raises(NotImplementedError):
         make.generate(tmp_path, placeholder_templates())
+
+
+def test_unknown_facts_were_looked_for(full):
+    for line in (full[0] / "traces.jsonl").read_text().splitlines():
+        messages = json.loads(line)["messages"]
+        final = json.loads(messages[-1]["content"])
+        called = {m["name"] for m in messages if m["role"] == "tool"}
+        assert (final["reason_code"] == "INSUFFICIENT_EVIDENCE") == bool(final["unknown_facts"])
+        assert all(c.SOURCES[f] & called for f in final["unknown_facts"])
+
+
+def test_only_phrases_in_use_are_asked_for():
+    t = placeholder_templates()
+    for f in c.FACTS:
+        t.explanations["phrases"]["true"][f] = ""
+    t.explanations["INSUFFICIENT_EVIDENCE"]["t1"] = "zz {unknown}"
+    assert "explanations.toml [phrases.true] C1" in t.missing()
+    t.explanations["INSUFFICIENT_EVIDENCE"]["t1"] = "zz {missing}"
+    assert "explanations.toml [phrases.true] C1" not in t.missing()
+
+
+def test_text_written_so_far_follows_the_rules():
+    assert Templates().problems() == []

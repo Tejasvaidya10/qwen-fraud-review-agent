@@ -55,4 +55,12 @@ COUNTRIES = {
     "AU": "Australia", "MX": "Mexico", "BR": "Brazil", "IN": "India", "SG": "Singapore",
 }
 
+# Made-up customer names for notes. They are picked at random and mean nothing.
+FIRST_NAMES = """Aaron Aisha Alan Amara Ana Anita Ben Bianca Carlos Chloe Daniel Diana Elena Eric Fatima Felix Grace
+Hana Hugo Ines Ivan Jada James Kenji Kira Laura Leo Lina Marcus Maya Nadia Noah Omar Paula Priya Ravi Rosa Sam Tara
+Tomas Uma Victor Wei Yara Zoe""".split()
+LAST_NAMES = """Adams Ahmed Alvarez Baker Becker Brooks Chen Costa Diaz Dubois Evans Fischer Garcia Hall Haddad Ito Jensen
+Jones Khan Kim Klein Lopez Martin Meyer Moore Nguyen Novak Okafor Oliveira Park Patel Reed Rossi Sato Silva Singh Smith
+Tanaka Torres Walsh Weber Wilson Wong Young""".split()
+
 TEXT_DIR = Path(__file__).resolve().parent / "text"

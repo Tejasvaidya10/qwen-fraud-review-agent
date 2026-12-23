@@ -1,4 +1,4 @@
-# Explanation templates and phrases, written by Tejas. 27 templates and 12 phrases.
+# Explanation templates and phrases, written by Tejas. 27 templates and some short phrases.
 #
 # These teach the model how to explain a recommendation. Name the deciding facts in
 # plain words. Keep each filled-in explanation under 400 characters.
@@ -18,20 +18,22 @@ t3 = ""
 
 
 # Approve. Known device, no strong risk, and at most one supporting risk.
-# {supporting} is that one risk, if there is one. Put it in [square brackets] with the words around it.
-# Can use: {amount} {supporting}
-# Must use: {supporting}
+# {clearing} is the known device (C2). {supporting} is the one supporting risk, if there is one:
+# if you use it, put it in [square brackets] with the words around it.
+# Can use: {amount} {clearing} {supporting}
+# Must use: none
 [ESTABLISHED_PATTERN]  # SMOKE: any 1
-t1 = ""
+t1 = "Recommend approving this payment because the records show {clearing}, with no strong risk indicators and at most one supporting risk factor."
 t2 = ""
 t3 = ""
 
 
 # Decline. A verified denial, and no verified confirmation.
-# Can use: {amount}
+# {denial} is the S3 phrase.
+# Can use: {amount} {denial}
 # Must use: none
 [CUSTOMER_DENIED]  # SMOKE: any 1
-t1 = ""
+t1 = "Advise declining this payment because a staff note records {denial}, with no verified confirmation of the payment on file."
 t2 = ""
 t3 = ""
 
@@ -40,7 +42,7 @@ t3 = ""
 # Can use: {amount} {strong} {supporting}
 # Must use: {strong} {supporting}
 [CORROBORATED_RISK]  # SMOKE: any 1
-t1 = ""
+t1 = "This payment should be declined because the records show {strong} backed by {supporting}, and no verified customer confirmation is on file."
 t2 = ""
 t3 = ""
 
@@ -64,10 +66,11 @@ t3 = ""
 
 
 # Escalate. A record that could settle the case is missing.
-# Can use: {amount} {missing}
-# Must use: {missing}
+# {missing} names the records, and {unknown} names the facts they would have settled.
+# Can use: {amount} {missing} {unknown}
+# Must use: {missing} or {unknown}
 [INSUFFICIENT_EVIDENCE]  # SMOKE: any 1
-t1 = ""
+t1 = "Suggest escalating for further review because {unknown} could not be confirmed from the available records. Resolving the missing information could change the decision."
 t2 = ""
 t3 = ""
 
@@ -93,21 +96,23 @@ t3 = ""
 
 
 # ---- Phrases ----
-# Short wording for one fact each, without a capital or full stop. They are dropped into
-# {strong}, {supporting}, {not_established} and {missing}, so write each group to fit
-# the same place in a sentence.
+# Short wording for one fact each, without a capital or full stop. They are dropped into the
+# placeholders above, so write each group to fit the same place in a sentence.
+# Only the phrases your explanations use are needed. --check lists them.
 
 # The fact is true. The codes are defined in the review policy.
+# {strong}: S1 to S3. {supporting}: M1 to M4. {denial}: S3. {clearing}: C2.
+# {unknown}: any of the nine.
 [phrases.true]
-# {strong}
-S1 = ""
-S2 = ""  # SMOKE
-S3 = ""
-# {supporting}
-M1 = ""  # SMOKE
-M2 = ""  # SMOKE
-M3 = ""
-M4 = ""
+S1 = "a device linked to multiple other accounts with recent fraud chargebacks"
+S2 = "a recent profile change paired with a newly seen device"
+S3 = "a verified customer denial of this payment"
+M1 = "a payment amount over three times the largest recent undisputed payment"
+M2 = "a shipping address with no prior undisputed payments"
+M3 = "four or more device attempts in the last hour"
+M4 = "an IP country mismatch without confirmed travel"
+C1 = "a verified customer confirmation of this payment"
+C2 = "an established device with prior undisputed payments"
 
 # {not_established}: C2 is false.
 [phrases.false]
@@ -115,7 +120,7 @@ C2 = ""
 
 # {missing}: this record failed or was out of date. The phrase must fit both.
 [phrases.missing]
-get_account_history = ""  # SMOKE
+get_account_history = ""
 get_device_signals = ""
 get_account_details = ""
 get_case_notes = ""
