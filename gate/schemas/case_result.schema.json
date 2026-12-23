@@ -1,0 +1,37 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "One line of results.jsonl or behavior_results.jsonl: what the served model did on one case",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["service", "status", "recommendation", "tool_calls", "latency_ms"],
+  "properties": {
+    "service": {
+      "type": "object",
+      "description": "The service_metadata object of the contract, checked against it",
+      "required": ["case_id"]
+    },
+    "status": {
+      "enum": ["completed", "invalid_output", "timeout", "error"],
+      "description": "invalid_output: the model answered but the service could not parse it"
+    },
+    "recommendation": {
+      "type": ["object", "null"],
+      "description": "Checked against the contract's recommendation schema. A mismatch counts as a failed case."
+    },
+    "tool_calls": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["tool", "case_id", "outcome", "evidence_ids"],
+        "properties": {
+          "tool": {"type": "string"},
+          "case_id": {"type": ["string", "null"], "description": "The case the model asked for"},
+          "outcome": {"type": "string", "description": "ok, or an error name from the contract's tool_error schema"},
+          "evidence_ids": {"type": "array", "items": {"type": "string"}, "description": "IDs the tool returned"}
+        }
+      }
+    },
+    "latency_ms": {"type": "number", "minimum": 0}
+  }
+}

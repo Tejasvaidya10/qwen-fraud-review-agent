@@ -1,0 +1,73 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Release manifest: names exactly what was evaluated",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["format_version", "release_id", "fixture", "model", "dataset", "eval_config", "policy_version", "schema_version", "results", "behavior_results", "serving", "licenses"],
+  "properties": {
+    "format_version": {"const": "1"},
+    "release_id": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$"},
+    "fixture": {"type": "boolean", "description": "true only for made-up results that test the gate"},
+    "model": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["model_version", "base_model", "base_revision", "checkpoint_sha256"],
+      "properties": {
+        "model_version": {"type": "string", "minLength": 1},
+        "base_model": {"type": "string", "minLength": 1},
+        "base_revision": {"type": "string", "pattern": "^[0-9a-f]{40}$"},
+        "checkpoint_sha256": {"$ref": "#/$defs/sha256", "description": "Hash of the served, converted weights"}
+      }
+    },
+    "dataset": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["dataset_version", "labels", "behavior_labels"],
+      "properties": {
+        "dataset_version": {"type": "string", "minLength": 1},
+        "labels": {"$ref": "#/$defs/file"},
+        "behavior_labels": {"$ref": "#/$defs/file"}
+      }
+    },
+    "eval_config": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["version", "file"],
+      "properties": {
+        "version": {"type": "string", "minLength": 1},
+        "file": {"$ref": "#/$defs/file"}
+      }
+    },
+    "policy_version": {"type": "string", "minLength": 1},
+    "schema_version": {"type": "string", "minLength": 1},
+    "results": {"$ref": "#/$defs/file"},
+    "behavior_results": {"$ref": "#/$defs/file"},
+    "serving": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["hardware", "concurrency", "peak_memory_mb"],
+      "properties": {
+        "hardware": {"type": "string", "minLength": 1},
+        "concurrency": {"type": "integer", "minimum": 1},
+        "peak_memory_mb": {"type": "number", "exclusiveMinimum": 0}
+      }
+    },
+    "licenses": {
+      "type": "object",
+      "additionalProperties": {"type": "string", "minLength": 1},
+      "description": "Component name to SPDX license identifier"
+    }
+  },
+  "$defs": {
+    "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+    "file": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["path", "sha256"],
+      "properties": {
+        "path": {"type": "string", "minLength": 1, "description": "Relative to the repository root"},
+        "sha256": {"$ref": "#/$defs/sha256"}
+      }
+    }
+  }
+}
