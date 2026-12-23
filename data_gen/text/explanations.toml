@@ -72,7 +72,7 @@ t2 = "With {missing}, the outcome could still change, so escalation is advised."
 # Can use: {amount} {strong}
 # Must use: {strong}
 [UNSUPPORTED_RISK]
-t1 = "Recommend escalating because the records show {strong}, but no supporting risk factors back it up and there is no customer confirmation."
+t1 = "Recommend escalating because the records show {strong}, but no supporting risk factors back it up and there is no verified customer confirmation."
 t2 = "Checks flagged {strong}, yet none of the supporting risk indicators are present to warrant a decline, so escalation is advised."
 
 
@@ -82,8 +82,8 @@ t2 = "Checks flagged {strong}, yet none of the supporting risk indicators are pr
 # Can use: {amount} {supporting} {not_established}
 # Must use: {supporting} {not_established}
 [NOT_CLEARED]
-t1 = "Recommend escalating: no strong risks or confirmation appeared, yet the conditions for approval aren't met[ ({not_established})][ given {supporting}]."
-t2 = "No strong risks or confirmation found, so it isn't cleared[; {not_established}][; supporting risks: {supporting}]. Escalation is advised."
+t1 = "Recommend escalating: no strong risks or verified confirmation appeared, yet the conditions for approval aren't met[ ({not_established})][ given {supporting}]."
+t2 = "No strong risks or verified confirmation found, so it isn't cleared[; {not_established}][; supporting risks: {supporting}]. Escalation is advised."
 
 
 # ---- Phrases ----
