@@ -5,6 +5,7 @@ This proves the whole path works before the real training run. It trains a small
 | File | Runs on | Purpose |
 |---|---|---|
 | `fraud_smoke_test.ipynb` | Colab | Train, merge and save reference outputs |
+| `run_mac.sh` | Mac | Do all the Mac steps below with one command |
 | `mac_convert.py` | Mac | Convert the merged model to MLX |
 | `mac_serve.sh` | Mac | Serve it on `127.0.0.1:8000` |
 | `mac_check.py` | Mac | Compare it with the Colab outputs |
@@ -43,12 +44,20 @@ Needs macOS 15 or later and about 15 GB of free disk space. Install vLLM once:
 curl -fsSL https://raw.githubusercontent.com/vllm-project/vllm-metal/main/install.sh | bash -s -- --stable
 ```
 
-Download `runs/smoke-1` from Drive, then:
+In Drive, open `runs/smoke-1` and download `merged`, `reference.jsonl`, `contract.json` and `manifest.json`. Drive splits large folders into several zips, and each holds different files, so keep them all. Leave everything in Downloads. Quit Chrome and other large apps once the download is done, then:
+
+```bash
+bash smoke_test/run_mac.sh
+```
+
+It collects the files, checks that the model file is complete, converts it to 8-bit, starts the server, runs the check and stops the server. Everything it makes goes in `smoke_test/models/`, which git ignores. A second run reuses the converted model. For another training run, add its name: `run_mac.sh main-1`. Remove the older run's zips from Downloads first, because the file names are the same.
+
+To do the steps by hand:
 
 ```bash
 source ~/.venv-vllm-metal/bin/activate
 cd smoke_test
-python mac_convert.py ~/Downloads/smoke-1/merged models/smoke-1-8bit --bits 8
+python mac_convert.py models/smoke-1/merged models/smoke-1-8bit --bits 8
 ./mac_serve.sh models/smoke-1-8bit
 ```
 
@@ -57,8 +66,11 @@ In a second Terminal window, once the first says `Application startup complete`:
 ```bash
 source ~/.venv-vllm-metal/bin/activate
 cd smoke_test
-python mac_check.py ~/Downloads/smoke-1/reference.jsonl ~/Downloads/smoke-1/contract.json
+python mac_check.py models/smoke-1/reference.jsonl models/smoke-1/contract.json
 ```
+
+### Memory
+The server needs about 6 GB free on a 16 GB Mac. At startup, vllm-metal tests whether macOS has to move other memory aside. If it does and the cache would not fit, it refuses to start and logs `KV commit probe`. `run_mac.sh` then starts it once more with `VLLM_METAL_KV_COMMIT_PROBE=0`, which skips that test. The server still works, but swapping can make it slower, so close other apps before measuring time.
 
 ## Reading the result
 The check fails if any of these is true:
@@ -69,7 +81,7 @@ The check fails if any of these is true:
 
 If only token agreement fails, convert again with `--bits 16`. If that passes, quantization caused the difference. If it also fails, the conversion or the server did.
 
-It also reports seconds per case, which sets the size of the final holdout. That time covers the model's replies for the steps in each trace, not tool delays.
+It also reports seconds per case, which sets the size of the final holdout. That time covers the model's replies for the steps in each trace, not tool delays. `matching_the_trace` is lower than the other rates when the model calls the tools in another valid order, so read those steps in `models/check_results.json` before calling them mistakes.
 
 ## Tests
 ```bash

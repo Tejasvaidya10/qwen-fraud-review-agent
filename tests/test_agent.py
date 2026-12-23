@@ -102,6 +102,7 @@ def test_request_matches_the_smoke_test_server():
     asyncio.run(model.complete([], final=True))
     assert [b["tool_choice"] for b in bodies] == ["auto", "none"]
     assert all(b["tools"] == prompt()[1] and b["temperature"] == 0 for b in bodies)
+    assert all(b["parallel_tool_calls"] is False for b in bodies)  # one tool at a time, whichever model is served
     assert "response_format" not in bodies[0] and bodies[1]["response_format"]["type"] == "json_schema"
 
 

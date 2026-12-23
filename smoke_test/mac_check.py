@@ -107,14 +107,11 @@ def token_agreement(server, model, row):
 def check_step(server, model, tools, schema, row):
     messages = api_messages(row["messages"])
     tokens = post(f"{server}/tokenize", {"model": model, "messages": messages, "tools": tools})
-    hits, total = token_agreement(server, model, row)
     result = {
         "id": row["id"],
         "step": row["step"],
         "kind": row["kind"],
         "prompt_matches": tokens["tokens"] == row["prompt_ids"],
-        "tokens_agreeing": hits,
-        "tokens_compared": total,
     }
 
     body = {
@@ -133,6 +130,9 @@ def check_step(server, model, tools, schema, row):
     started = time.perf_counter()
     message = post(f"{server}/v1/chat/completions", body)["choices"][0]["message"]
     result["seconds"] = round(time.perf_counter() - started, 3)
+    # Ask this after the timed request. It reads the same prompt, so asking first
+    # would leave the prompt cached and make the time look too short.
+    result["tokens_agreeing"], result["tokens_compared"] = token_agreement(server, model, row)
 
     reference_text = row["output_text"]
     if row["kind"] == "tool_call":

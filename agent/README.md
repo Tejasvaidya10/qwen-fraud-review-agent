@@ -24,7 +24,7 @@ Use the model and dataset names that will appear in the release manifest. If a b
 ## What the code enforces
 - Only the four tools in `contract/`, with exactly the arguments listed there.
 - Only the case under review. Hidden labels are never loaded.
-- At most 8 tool calls, one retry per failed tool, and time limits per tool, model call and case. The limits are in `config.json`; the time limits are starting guesses until measured on the Mac.
+- One tool call per reply, at most 8 per case, one retry per failed tool, and time limits per tool, model call and case. The limits are in `config.json`; the time limits are starting guesses until measured on the Mac.
 - Tool results must match the contract, or the model is told the tool is unavailable.
 - A recommendation must match the contract, cite only evidence returned in this review, and, to approve or decline, be possible under the policy given that evidence. Otherwise the service withholds it and sets `needs_human_review`.
 

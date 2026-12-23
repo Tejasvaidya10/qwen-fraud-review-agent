@@ -25,7 +25,9 @@ class ModelClient:
     async def complete(self, messages: list[dict], final: bool) -> dict:
         """The assistant message. `final` forbids tools and forces the recommendation format."""
         body = {"model": self._model, "messages": messages, "tools": self._tools, "temperature": 0,
-                "max_tokens": self._max_tokens, "tool_choice": "none" if final else "auto"}
+                "max_tokens": self._max_tokens, "tool_choice": "none" if final else "auto",
+                # The prompt says one tool at a time. If the model asks for more, vLLM keeps the first.
+                "parallel_tool_calls": False}
         if final:
             body["response_format"] = {"type": "json_schema",
                                        "json_schema": {"name": "recommendation", "schema": self._schema}}
