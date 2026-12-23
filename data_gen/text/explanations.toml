@@ -82,7 +82,7 @@ t2 = "Checks flagged {strong}, yet none of the supporting risk indicators are pr
 # Can use: {amount} {supporting} {not_established}
 # Must use: {supporting} {not_established}
 [NOT_CLEARED]
-t1 = ""
+t1 = "Recommend escalating: no strong risks or confirmation appeared, yet the conditions for approval aren't met[ ({not_established})][ given {supporting}]."
 t2 = "No strong risks or confirmation found, so it isn't cleared[; {not_established}][; supporting risks: {supporting}]. Escalation is advised."
 
 
