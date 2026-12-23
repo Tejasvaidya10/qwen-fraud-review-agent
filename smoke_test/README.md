@@ -6,9 +6,11 @@ This proves the whole path works before the real training run. It trains a small
 |---|---|---|
 | `fraud_smoke_test.ipynb` | Colab | Train, merge and save reference outputs |
 | `run_mac.sh` | Mac | Do all the Mac steps below with one command |
+| `run_validation.sh` | Mac | Run the validation cases through the fine-tuned and the plain model |
 | `mac_convert.py` | Mac | Convert the merged model to MLX |
 | `mac_serve.sh` | Mac | Serve it on `127.0.0.1:8000` |
 | `mac_check.py` | Mac | Compare it with the Colab outputs |
+| `serve_lib.sh` | Mac | Starts and stops the server for the two `run_` scripts |
 | `traces.py`, `colab_train.py` | Both, Colab | Code the notebook carries inside it |
 
 After changing `traces.py`, `colab_train.py` or the contract, run `python build_notebook.py`. It also builds the main training notebook in `training/`.
@@ -68,6 +70,15 @@ source ~/.venv-vllm-metal/bin/activate
 cd smoke_test
 python mac_check.py models/smoke-1/reference.jsonl models/smoke-1/contract.json
 ```
+
+### The validation run
+With the main run's files and `validation.jsonl` in Downloads, this does every step above, then reviews the 150 validation cases with the fine-tuned model and the prompted one:
+
+```bash
+bash smoke_test/run_validation.sh main-1
+```
+
+It needs about 25 GB of free disk space after the download, and an internet connection for the base model. If it stops, run it again: it continues from the last finished case. The results go in `runs/validation-main-1/`, and a zip of them in Downloads.
 
 ### The prompted model
 The comparison also needs the base model, converted and served the same way. Use the exact version the run was trained from, which is `model_commit` in its `manifest.json`:

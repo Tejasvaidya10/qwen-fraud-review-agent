@@ -3,6 +3,7 @@
 import json
 import os
 import shutil
+import socket
 import struct
 import subprocess
 import sys
@@ -183,38 +184,136 @@ def test_first_reply_summary_counts_the_all_at_once_habit():
     }
 
 
-def run_mac(folder, wanted, downloaded):
-    """Run run_mac.sh on a made-up download. The converter is replaced, so it stops there."""
+def fake_mac(folder, *runs):
+    """A copy of the Mac scripts with one made-up download per run. The converter only stops."""
     header = json.dumps({"w": {"dtype": "F32", "shape": [1], "data_offsets": [0, 4]}}).encode()
-    files = {
-        "merged/model.safetensors": struct.pack("<Q", len(header)) + header + bytes(4),
-        "manifest.json": json.dumps({"fingerprint": {"run_name": downloaded}}),
-        "reference.jsonl": "",
-        "contract.json": "{}",
-    }
     names = ("config.json", "tokenizer.json", "tokenizer_config.json", "chat_template.jinja")
-    files |= {f"merged/{name}": "{}" for name in names}
-    (folder / "bin").mkdir()
+    scripts = folder / "smoke_test"
+    downloads = folder / "downloads"
+    for path in (scripts, downloads, folder / "bin"):
+        path.mkdir(parents=True)
     (folder / "bin" / "activate").write_text(f'PATH="{Path(sys.executable).parent}:$PATH"\n')
-    with zipfile.ZipFile(folder / "drive.zip", "w") as z:
-        for name, content in files.items():
-            z.writestr(f"{downloaded}/{name}", content)
-    shutil.copy(HERE.parent / "run_mac.sh", folder)
-    (folder / "mac_convert.py").write_text("raise SystemExit('converting')")
-    env = os.environ | {"DOWNLOADS": str(folder), "VENV": str(folder)}
-    done = subprocess.run(
-        ["bash", folder / "run_mac.sh", wanted], env=env, capture_output=True, text=True, timeout=60
-    )
+    for run in runs:
+        manifest = {"model_commit": "abc", "fingerprint": {"run_name": run, "model_id": "toy/base"}}
+        files = {
+            "merged/model.safetensors": struct.pack("<Q", len(header)) + header + bytes(4),
+            "manifest.json": json.dumps(manifest),
+            "reference.jsonl": "",
+            "contract.json": "{}",
+        }
+        files |= {f"merged/{name}": "{}" for name in names}
+        with zipfile.ZipFile(downloads / f"{run}.zip", "w") as z:
+            for name, content in files.items():
+                z.writestr(f"{run}/{name}", content)
+    for name in ("run_mac.sh", "run_validation.sh", "serve_lib.sh"):
+        shutil.copy(HERE.parent / name, scripts)
+    (scripts / "mac_convert.py").write_text("raise SystemExit('converting')")
+    return folder
+
+
+def run_script(folder, name, *args, **env):
+    env = os.environ | {"DOWNLOADS": str(folder / "downloads"), "VENV": str(folder)} | env
+    command = ["bash", folder / "smoke_test" / name, *args]
+    done = subprocess.run(command, env=env, capture_output=True, text=True, timeout=90)
     return done.stdout
 
 
 def test_mac_script_refuses_another_runs_download(tmp_path):
-    (tmp_path / "right").mkdir()
-    (tmp_path / "wrong").mkdir()
-    assert "converting" in run_mac(tmp_path / "right", "main-2", "main-2")
-    output = run_mac(tmp_path / "wrong", "main-2", "main-1")
+    assert "converting" in run_script(fake_mac(tmp_path / "right", "main-2"), "run_mac.sh", "main-2")
+    output = run_script(fake_mac(tmp_path / "wrong", "main-1"), "run_mac.sh", "main-2")
     assert "from run main-1, not main-2" in output
     assert "converting" not in output
+
+
+def test_mac_script_refuses_two_downloaded_models(tmp_path):
+    output = run_script(fake_mac(tmp_path, "main-1", "smoke-1"), "run_mac.sh", "main-1")
+    assert "2 downloads hold a model" in output
+    assert "converting" not in output
+
+
+FAKE_SERVER = """
+import json, os, sys
+from http.server import BaseHTTPRequestHandler, HTTPServer
+
+ANSWER = {"decision": "escalate", "reason_code": "OVER_LIMIT", "evidence_ids": [],
+          "unknown_facts": [], "conflicting_facts": [], "explanation": "toy"}
+posts = 0
+
+
+class Handler(BaseHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
+    def reply(self, value):
+        body = json.dumps(value).encode()
+        self.send_response(200)
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def do_GET(self):
+        self.reply({"data": [{"id": "fraud-agent", "root": sys.argv[1]}]})
+
+    def do_POST(self):
+        global posts
+        posts += 1
+        if posts == int(os.environ["DIE_AT"]):
+            os._exit(1)
+        self.rfile.read(int(self.headers["Content-Length"]))
+        self.reply({"choices": [{"message": {"content": json.dumps(ANSWER), "tool_calls": []}}]})
+
+
+HTTPServer(("127.0.0.1", int(os.environ["PORT"])), Handler).serve_forever()
+"""
+
+
+def test_validation_continues_after_the_server_dies(tmp_path):
+    """The whole script with stand-ins for the models, the server and the converter."""
+    fake_mac(tmp_path, "main-1")
+    scripts = tmp_path / "smoke_test"
+    for name in ("agent", "contract", "evaluator"):
+        shutil.copytree(HERE.parent.parent / name, tmp_path / name)
+    convert = "import pathlib, sys\np = pathlib.Path(sys.argv[2])\np.mkdir()\n"
+    (scripts / "mac_convert.py").write_text(convert + "(p / 'conversion.json').write_text('{}')")
+    (scripts / "mac_check.py").write_text("print('PASSED')")
+    (scripts / "fake_server.py").write_text(FAKE_SERVER)
+    (scripts / "mac_serve.sh").write_text(f'#!/bin/bash\nexec "{sys.executable}" fake_server.py "$1"\n')
+    (scripts / "mac_serve.sh").chmod(0o755)
+    with open(tmp_path / "bin" / "activate", "a") as f:
+        f.write("hf() { mkdir -p models/base; }\n")
+    (tmp_path / ".venv-agent" / "bin").mkdir(parents=True)
+    (tmp_path / ".venv-agent" / "ready").touch()
+    python = tmp_path / ".venv-agent" / "bin" / "python"
+    python.write_text(f'#!/bin/bash\nexec "{sys.executable}" "$@"\n')
+    python.chmod(0o755)
+    summary = {name: "toy" for name in ("payment_id", "account_id", "device_id", "shipping_address_id")}
+    summary |= {"amount_usd": 9000, "authorized_at": "2026-01-01T00:00:00Z"}
+    lines = [
+        json.dumps({"case_summary": {"case_id": f"toy-{i}"} | summary, "tool_results": {}}) + "\n"
+        for i in range(4)
+    ]
+    cases = tmp_path / "downloads" / "validation (1).jsonl"
+    cases.write_text("".join(lines))
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        port = str(s.getsockname()[1])
+    env = {"PORT": port, "POLL": "1", "CASES_SHA": traces.sha256_file(cases)}
+
+    output = run_script(tmp_path, "run_validation.sh", DIE_AT="3", **env)
+    results = tmp_path / "runs" / "validation-main-1"
+    assert "Run the same command again" in output
+    assert len((results / "tuned" / "reviews.jsonl").read_text().splitlines()) == 2
+
+    output = run_script(tmp_path, "run_validation.sh", DIE_AT="0", **env)
+    assert "already converted and checked" in output
+    assert "DONE" in output
+    for name, folder in (("tuned", "main-1-8bit"), ("prompted", "base-8bit")):
+        rows = [json.loads(r) for r in (results / name / "results.jsonl").read_text().splitlines()]
+        assert [r["service"]["case_id"] for r in rows] == [f"toy-{i}" for i in range(4)]
+        assert {r["service"]["model_version"] for r in rows} == {folder}
+        assert json.loads((results / name / "run.json").read_text())["served_model"] == f"models/{folder}"
+    with zipfile.ZipFile(tmp_path / "downloads" / "validation-main-1-results.zip") as z:
+        assert "validation-main-1/prompted/results.jsonl" in z.namelist()
 
 
 def test_notebook_is_up_to_date():

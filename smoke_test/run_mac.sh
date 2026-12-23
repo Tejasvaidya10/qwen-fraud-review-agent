@@ -15,6 +15,19 @@ exec > >(tee models/run.log) 2>&1
 
 echo "1/4 Collecting the download"
 if [ ! -e "$RUN/merged/MERGE_COMPLETE" ]; then
+  # Two runs' zips hold files of the same names, so they would overwrite each other.
+  models=0
+  for zip in "$DOWNLOADS"/*.zip; do
+    if [ -n "$(find "$zip" -mmin -2880 2>/dev/null)" ] &&
+      unzip -Z1 "$zip" 2>/dev/null | grep -E '(^|/)model\.safetensors$' >/dev/null; then
+      models=$((models + 1))
+      echo "  model file in $(basename "$zip")"
+    fi
+  done
+  if [ "$models" -gt 1 ]; then
+    echo "STOPPED. $models downloads hold a model. Keep only the one for $(basename "$RUN") in Downloads."
+    exit 1
+  fi
   find "$DOWNLOADS" -maxdepth 1 -name '*.zip' -mmin -2880 -print0 | while IFS= read -r -d '' zip; do
     names=$(unzip -Z1 "$zip" 2>/dev/null || true)
     if grep -qE '(^|/)(reference\.jsonl|MERGE_COMPLETE|tokenizer\.json|tokenizer_config\.json|chat_template\.jinja|model\.safetensors)$' <<<"$names"; then
@@ -103,50 +116,8 @@ if [ ! -e "$MLX/conversion.json" ]; then
 fi
 
 echo "3/4 Starting the server (this can take a few minutes)"
-if curl -s -o /dev/null "http://127.0.0.1:$PORT/health"; then
-  echo "STOPPED. Something is already using port $PORT."
-  exit 1
-fi
-server=""
-trap 'kill $server 2>/dev/null || true' EXIT
-start_server() {
-  ./mac_serve.sh "$MLX" >"$LOG" 2>&1 &
-  server=$!
-  for _ in $(seq 150); do
-    curl -sf -o /dev/null "http://127.0.0.1:$PORT/health" && return 0
-    kill -0 $server 2>/dev/null || return 1
-    sleep 4
-  done
-  return 1
-}
-free_gb() {
-  python -c 'import psutil; print(round(psutil.virtual_memory().available / 1e9, 1))' 2>/dev/null || echo "?"
-}
-echo "  free memory before starting: $(free_gb) GB"
-if ! start_server; then
-  # vllm-metal refuses to start if macOS moves any memory aside during its
-  # startup test, even when the cache fits. Its documented switch skips the test.
-  if grep -q "KV commit probe: the machine paged" "$LOG"; then
-    echo "  memory is tight, so starting once more without the startup memory test"
-    cp "$LOG" models/server-first-try.log
-    kill $server 2>/dev/null || true
-    wait $server 2>/dev/null || true
-    export VLLM_METAL_KV_COMMIT_PROBE=0
-    started=0
-    start_server && started=1
-  else
-    started=0
-  fi
-  if [ "$started" = 0 ]; then
-    grep -E "Error: |Error\b.*:" "$LOG" | tail -3 | cut -c1-400 || true
-    echo "Apps using the most memory:"
-    ps -axo rss=,comm= 2>/dev/null | sort -rn | head -6 | awk '{m=$1; $1=""; printf "  %.1f GB %s\n", m/1048576, $0}' || true
-    echo "STOPPED. The server did not start. Full log: smoke_test/$LOG"
-    exit 1
-  fi
-fi
-echo "  free memory with the model loaded: $(free_gb) GB"
-grep -m1 "Metal memory" "$LOG" || echo "WARNING: the log does not mention Metal"
+source ./serve_lib.sh
+start_server "$MLX"
 
 echo "4/4 Checking against Colab"
 python mac_check.py "$RUN/reference.jsonl" "$RUN/contract.json" \
