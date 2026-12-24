@@ -225,6 +225,20 @@ def test_mac_script_refuses_another_runs_download(tmp_path):
     assert "converting" not in output
 
 
+def test_mac_script_uses_every_zip_that_drive_split_the_folder_into(tmp_path):
+    """Drive can put config.json in a small zip of its own."""
+    downloads = fake_mac(tmp_path, "main-1") / "downloads"
+    with zipfile.ZipFile(downloads / "main-1.zip") as whole:
+        for name in whole.namelist():
+            with zipfile.ZipFile(downloads / f"part-{Path(name).name}.zip", "w") as part:
+                part.writestr(name.removeprefix("main-1/"), whole.read(name))
+    (downloads / "main-1.zip").unlink()
+    for name in ("contract.json", "manifest.json"):  # downloaded as single files
+        with zipfile.ZipFile(downloads / f"part-{name}.zip") as part:
+            part.extract(name, downloads)
+    assert "converting" in run_script(tmp_path, "run_mac.sh", "main-1")
+
+
 def test_mac_script_refuses_two_downloaded_models(tmp_path):
     output = run_script(fake_mac(tmp_path, "main-1", "smoke-1"), "run_mac.sh", "main-1")
     assert "2 downloads hold a model" in output

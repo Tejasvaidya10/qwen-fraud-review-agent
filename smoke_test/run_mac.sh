@@ -30,7 +30,7 @@ if [ ! -e "$RUN/merged/MERGE_COMPLETE" ]; then
   fi
   find "$DOWNLOADS" -maxdepth 1 -name '*.zip' -mmin -2880 -print0 | while IFS= read -r -d '' zip; do
     names=$(unzip -Z1 "$zip" 2>/dev/null || true)
-    if grep -qE '(^|/)(reference\.jsonl|MERGE_COMPLETE|tokenizer\.json|tokenizer_config\.json|chat_template\.jinja|model\.safetensors)$' <<<"$names"; then
+    if grep -qE '(^|/)(reference\.jsonl|merged/[^/]+|MERGE_COMPLETE|tokenizer\.json|tokenizer_config\.json|chat_template\.jinja|model\.safetensors)$' <<<"$names"; then
       echo "  using $(basename "$zip")"
       unzip -qo "$zip" -d models/unzipped
     fi
