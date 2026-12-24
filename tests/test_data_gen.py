@@ -11,7 +11,7 @@ from types import SimpleNamespace
 import pytest
 
 from data_gen import config as c
-from data_gen import make, notes
+from data_gen import extra, make, notes
 from data_gen.notes import Templates, TextError
 from evaluator import policy
 from evaluator.check_data import check_folder
@@ -248,3 +248,16 @@ def test_the_holdout_has_enough_of_every_pattern(tmp_path):
         assert {s: len(rows) for s, rows in cases.items()} == c.COUNTS
         count = Counter(x["hidden"]["pattern"] for x in cases["holdout"])
         assert len(count) == 10 and min(count.values()) >= c.HOLDOUT_PER_PATTERN, count
+
+
+def test_extra_cases_pass_the_checks_and_leave_the_other_splits_alone(tmp_path, monkeypatch):
+    first, more = tmp_path / "data", tmp_path / "more"
+    monkeypatch.setattr(extra, "Templates", placeholder_templates)
+    make.generate(first, placeholder_templates())
+    monkeypatch.setattr("sys.argv", ["extra", str(first), str(more)])
+    extra.main()
+    for split in ("validation", "holdout"):
+        assert (more / f"{split}.jsonl").read_bytes() == (first / f"{split}.jsonl").read_bytes()
+    assert len((more / "train.jsonl").read_text().splitlines()) == c.COUNTS["train"] + extra.COUNT
+    assert (more / "traces.jsonl").read_text().startswith((first / "traces.jsonl").read_text())
+    assert not check_folder(more).errors

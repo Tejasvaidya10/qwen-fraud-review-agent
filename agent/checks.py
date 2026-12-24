@@ -52,6 +52,8 @@ def _supported(recommendation, summary, results):
                                     {i: "travel_confirmed" for i in own + general} if travel else {})
         if notes:
             facts |= {"S3": denied, "C1": confirmed}
+        if travel and wanted[1] == "ESTABLISHED_PATTERN" and A not in cited_tools and not cited & set(own + general):
+            continue  # nothing cited shows the IP country is explained
         if policy.decide(summary["amount_usd"], facts) == wanted and _cites(wanted[1], facts, cited, cited_tools, own):
             return True
     return False

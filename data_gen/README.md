@@ -6,6 +6,7 @@ Makes the synthetic cases and training traces from one seed.
 uv run --no-project --python 3.13 --with jsonschema python -m data_gen.make --check   # text still to write or fix
 uv run --no-project --python 3.13 --with jsonschema python -m data_gen.make --smoke   # 50 cases, in data/smoke/
 uv run --no-project --python 3.13 --with jsonschema python -m data_gen.make           # everything, in data/
+uv run --no-project --python 3.13 --with jsonschema python -m data_gen.extra data more   # 1,800 more training cases, for a second run
 ```
 
 | File | What it does |

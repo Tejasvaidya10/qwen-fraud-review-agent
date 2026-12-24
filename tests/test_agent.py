@@ -59,6 +59,22 @@ def test_several_calls_in_one_reply_run_in_order():
     assert ids == [m["tool_call_id"] for m in model.asked[-1][0] if m["role"] == "tool"]
 
 
+def test_an_approval_that_skips_the_account_needs_a_cited_travel_note():
+    """Only the account or a travel note can explain the IP country, so one of them must be cited."""
+    case = make(meanings=["travel_confirmed"])
+    A, N = policy.ACCOUNT, policy.NOTES
+    seen = {H: "HIST-0001", D: "DEV-0001", A: "ACCT-0001", N: "NOTE-0000"}
+
+    def problems(called, cited):
+        rec = json.loads(answer("approve", "ESTABLISHED_PATTERN", *(seen[t] for t in cited)))
+        results = {t: case["tool_results"][t][0] for t in called}
+        return checks.problems(rec, case["case_summary"], results, {seen[t] for t in called})
+
+    assert problems([H, D, N], [H, D]) == ["evidence_does_not_support_decision"]
+    assert problems([H, D, N], [H, D, N]) == []
+    assert problems([H, D, A, N], [H, D, A]) == []
+
+
 def test_answered_tool_is_not_run_again():
     assert outcomes(run(make(), call(H), call(H), ESCALATE)[0]) == [(H, "ok"), (H, "not_permitted")]
 
