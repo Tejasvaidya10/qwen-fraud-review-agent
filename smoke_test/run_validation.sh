@@ -1,6 +1,7 @@
 #!/bin/bash
 # Run the validation cases through the fine-tuned model and the plain one on this Mac.
-#   bash smoke_test/run_validation.sh [run name, default main-1]
+#   bash smoke_test/run_validation.sh [run name, default main-1] [label]
+# After a change to the service or its settings, add a label to keep the earlier results.
 # Run it again after an interruption. Finished steps and cases are skipped.
 set -euo pipefail
 
@@ -12,7 +13,8 @@ export PORT=${PORT:-8000}
 NAME=${1:-main-1}
 RUN=models/$NAME
 LOG=models/server.log
-OUT=$ROOT/runs/validation-$NAME
+TEST=validation-$NAME${2:+-$2}
+OUT=$ROOT/runs/$TEST
 CASES=$OUT/validation.jsonl
 CASES_SHA=${CASES_SHA:-d9133bbba0a21f758380013fd067963882bd1d92d0eed2796d80eba81daddb4a}
 DATASET=20261223
@@ -53,7 +55,7 @@ echo "5/5 Packing the results"
 sleep 2 # the memory reading is saved just after the server stops
 cp "$RUN/manifest.json" "$OUT/training_manifest.json"
 cp models/check_results.json "$OUT/" 2>/dev/null || true
-ZIP=$DOWNLOADS/validation-$NAME-results.zip
+ZIP=$DOWNLOADS/$TEST-results.zip
 rm -f "$ZIP"
-(cd "$OUT/.." && zip -qr "$ZIP" "validation-$NAME")
+(cd "$OUT/.." && zip -qr "$ZIP" "$TEST")
 echo "DONE. The results are in $ZIP"

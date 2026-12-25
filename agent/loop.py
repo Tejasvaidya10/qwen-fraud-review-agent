@@ -12,13 +12,20 @@ from agent.model import ModelError
 from agent.tools import UNPARSED, Case, CaseTools
 from evaluator.contract import as_text
 
+# Says that a check failed, never which answer would pass it.
+SECOND_LOOK = (
+    "The service checked this recommendation against the rules and the records returned in this review. "
+    "The evidence you cited does not support this decision and reason code. Check each fact against the "
+    "records again, and call a tool if a record is missing. Then reply with only the recommendation JSON.")
+
 
 @dataclass
 class Review:
     service: dict
     review_id: str = field(default_factory=lambda: uuid.uuid4().hex)
     status: str = "error"  # completed, invalid_output, timeout or error
-    recommendation: dict | None = None  # exactly what the model said, even if it fails a check
+    recommendation: dict | None = None  # the model's last answer, even if it fails a check
+    first_recommendation: dict | None = None  # set when a second look replaced this answer
     problems: list[str] = field(default_factory=list)
     tool_calls: list[dict] = field(default_factory=list)
     messages: list[dict] = field(default_factory=list)
@@ -57,8 +64,11 @@ async def review(case: Case, model, config: Config, versions: Versions) -> Revie
     started = time.perf_counter()
     try:
         async with asyncio.timeout(config.case_timeout_s):
-            text = await _investigate(case, model, tools, config, result)
-        _judge(text, case, tools, result)
+            result.messages += [{"role": "system", "content": model.system_prompt},
+                                {"role": "user", "content": as_text(case.summary)}]
+            _judge(await _investigate(model, tools, config, result), case, tools, result)
+            if config.second_look and result.status == "completed" and result.problems:
+                await _look_again(case, model, tools, config, result)
     except TimeoutError:
         result.status, result.problems = "timeout", ["case_timeout"]
     except ModelError as e:
@@ -73,11 +83,25 @@ async def review(case: Case, model, config: Config, versions: Versions) -> Revie
     return result
 
 
-async def _investigate(case, model, tools, config, result) -> str | None:
+async def _look_again(case, model, tools, config, result):
+    """Ask once more after a failed check. The first answer stands if no valid one follows."""
+    first, problems = result.recommendation, result.problems
+    result.messages.append({"role": "user", "content": SECOND_LOOK})
+    try:
+        _judge(await _investigate(model, tools, config, result), case, tools, result)
+    except ModelError as e:
+        if e.kind != "rejected":  # rejected: for example, the conversation no longer fits
+            raise
+        result.status = "error"
+    if result.status == "completed":
+        result.first_recommendation = first
+    else:
+        result.status, result.recommendation, result.problems = "completed", first, problems
+
+
+async def _investigate(model, tools, config, result) -> str | None:
     """Let the model call tools until it answers or the budget runs out. Returns its answer."""
     messages = result.messages
-    messages += [{"role": "system", "content": model.system_prompt},
-                 {"role": "user", "content": as_text(case.summary)}]
 
     async def ask(final):
         result.model_calls += 1

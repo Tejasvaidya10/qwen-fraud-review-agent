@@ -23,6 +23,7 @@ class Config:
     tool_timeout_s: float
     model_timeout_s: float
     case_timeout_s: float
+    second_look: bool  # ask the model once more when its answer fails a check
 
 
 def load_config(path=CONFIG_FILE) -> Config:

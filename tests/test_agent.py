@@ -29,6 +29,7 @@ from test_evaluator import make, make_trace, random_case
 from agent import batch, checks
 from agent.app import create_app
 from agent.common import load_config
+from agent.loop import SECOND_LOOK
 from agent.model import ModelClient, ModelError
 from agent.tools import StoredCase, load_cases
 from evaluator import policy
@@ -77,6 +78,45 @@ def test_an_approval_that_skips_the_account_needs_a_cited_travel_note():
 
 def test_answered_tool_is_not_run_again():
     assert outcomes(run(make(), call(H), call(H), ESCALATE)[0]) == [(H, "ok"), (H, "not_permitted")]
+
+
+UNSUPPORTED = answer("decline", "CORROBORATED_RISK", "DEV-0001")
+
+
+def second_look(*steps):
+    return run(make(), call(D), UNSUPPORTED, *steps, config=replace(FAST, second_look=True))
+
+
+def test_a_failed_check_gives_the_model_one_more_try():
+    result, model = second_look(call(H), ESCALATE)
+    assert result.usable and result.recommendation == json.loads(ESCALATE)
+    assert result.first_recommendation == json.loads(UNSUPPORTED)
+    assert outcomes(result) == [(D, "ok"), (H, "ok")]
+    asked = model.asked[-1][0]
+    assert [m["role"] for m in asked[-4:]] == ["assistant", "user", "assistant", "tool"]
+
+
+def test_the_second_look_does_not_name_an_answer():
+    codes = {c for group in checks.SPEC["allowed_reason_codes"].values() for c in group}
+    assert not [w for w in ({"approve", "decline", "escalate"} | codes) if w.lower() in SECOND_LOOK.lower()]
+
+
+def test_a_second_failure_is_withheld_without_a_third_try():
+    result, model = second_look(UNSUPPORTED)
+    assert result.problems == ["evidence_does_not_support_decision"] and not result.usable
+    assert len(model.asked) == 3
+
+
+@pytest.mark.parametrize("step", ["not JSON", ModelError("rejected")])
+def test_the_first_answer_stands_if_the_second_is_unusable(step):
+    result, _ = second_look(step)
+    assert (result.status, result.recommendation) == ("completed", json.loads(UNSUPPORTED))
+    assert not result.usable and result.first_recommendation is None
+
+
+def test_an_answer_that_passes_gets_no_second_look():
+    result, model = run(make(), ESCALATE, config=replace(FAST, second_look=True))
+    assert result.usable and len(model.asked) == 1
 
 
 def test_correct_recommendations_are_never_withheld():

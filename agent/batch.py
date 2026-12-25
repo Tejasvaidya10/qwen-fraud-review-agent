@@ -67,11 +67,12 @@ async def run(case_file, out: Path, config, versions, model) -> dict:
             if "model_unreachable" in result.problems:
                 # Not the model's mistake, so do not score it. Run again to continue.
                 raise ModelError("unreachable", f"stopped at case {case_id}")
-            row = result.gate_row() | {"model_calls": result.model_calls, "messages": result.messages}
+            row = result.gate_row() | {"model_calls": result.model_calls, "messages": result.messages,
+                                       "first_recommendation": result.first_recommendation}
             f.write(json.dumps(row) + "\n")
             f.flush()
             rows.append(row)
-    extra = ("model_calls", "messages")
+    extra = ("model_calls", "messages", "first_recommendation")
     (out / "results.jsonl").write_text(
         "".join(json.dumps({k: v for k, v in r.items() if k not in extra}) + "\n" for r in rows))
     times = sorted(r["latency_ms"] for r in rows)
@@ -79,6 +80,7 @@ async def run(case_file, out: Path, config, versions, model) -> dict:
         "cases": len(rows),
         "status": dict(Counter(r["status"] for r in rows)),
         "withheld_by_service": dict(Counter(p for r in rows if r["status"] == "completed" for p in r["problems"])),
+        "second_looks_that_changed_the_answer": sum(bool(r["first_recommendation"]) and r["first_recommendation"] != r["recommendation"] for r in rows),
         "latency_ms": {f"p{q}": times[math.ceil(q / 100 * len(times)) - 1] for q in (50, 95)} if times else {},
     }
 
