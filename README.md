@@ -93,7 +93,7 @@ flowchart TB
 
 ### Final comparison: _pending_
 
-To be run once on 200 held-out cases, with 95% confidence intervals. The 30 challenge cases will be reported separately.
+To be run once on 200 held-out cases, with 95% confidence intervals. The 30 challenge cases, which are kept apart from training, will be reported separately.
 
 | Metric | Rules | Prompted Qwen | Fine-tuned Qwen |
 |---|---|---|---|
@@ -170,15 +170,6 @@ The trained adapter: _pending_
 - The service cannot read note text itself. Where a staff note about the payment exists, it relies on the model's reading of it.
 - The gate shows that the metrics follow from the submitted outputs. It cannot prove which model produced them.
 
-## Who wrote what
-
-I used Claude, Anthropic's AI model, heavily on this project.
-
-- **Tejas Vaidya:** the project plan, the policy labeler ([`data_gen/label.py`](data_gen/label.py)), and the note and explanation templates ([`data_gen/text/`](data_gen/text)). Some of that text is drawn from my own earlier writing. I also wrote the 30 challenge cases, which are kept apart from training.
-- **Claude:** most of the code, including the generator, evaluator, training and serving scripts, review service, baseline and release gate, plus the system prompt and tool descriptions. It also made small format changes to the labeler. I set the goals and approved the changes.
-
-The base model is [Qwen3-4B-Instruct-2507](https://huggingface.co/Qwen/Qwen3-4B-Instruct-2507) by the Qwen team, under Apache 2.0.
-
 ## License
 
-[MIT](LICENSE). The base model has its own license, Apache 2.0.
+[MIT](LICENSE). The base model is [Qwen3-4B-Instruct-2507](https://huggingface.co/Qwen/Qwen3-4B-Instruct-2507) by the Qwen team, which has its own license, Apache 2.0.
