@@ -21,6 +21,7 @@ required_limits := {
 	"fraud_approved_rate", "legitimate_declined_rate", "fabricated_evidence_rate",
 	"unsupported_decision_rate", "critical_evidence_rate", "invalid_tool_call_rate",
 	"over_budget_rate", "timeout_rate", "mean_cost", "latency_p95_ms", "peak_memory_mb",
+	"service_automatic_resolution_rate", "service_mean_cost",
 }
 
 required_margins := {

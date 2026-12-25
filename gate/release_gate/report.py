@@ -72,6 +72,9 @@ def build(root, release_id, config, contract=None):
     values["latency_p50_ms"] = metrics.point(metrics.percentile(latencies, 0.5))
     values["latency_p95_ms"] = metrics.point(metrics.percentile(latencies, 0.95))
     values["usable_latency_p95_ms"] = metrics.point(metrics.percentile(finished, 0.95))
+    service = metrics.service_outcomes(results, scores, labels, contract, measurement)
+    values["service_automatic_resolution_rate"] = metrics.point(service["released"] / service["cases"])
+    values["service_mean_cost"] = metrics.point(service["cost"] / service["cases"])
     values["peak_memory_mb"] = metrics.point(manifest["serving"]["peak_memory_mb"])
 
     fraud = sum(row["is_fraud"] for row in labels.values())
@@ -108,6 +111,8 @@ def build(root, release_id, config, contract=None):
         "released_without_evidence": metrics.released_without_evidence(results, scores)
         + metrics.released_without_evidence(b_results, b_scores),
         "requests": metrics.requests(results, scores),
+        "service": service,
+        "disclosures": config.get("disclosures", []),
         "code_commit": manifest["code_commit"],
         "behavior": metrics.behavior(b_scores, b_results, b_labels, contract),
         "reference": _reference(root, labels, manifest, scores, contract, measurement),

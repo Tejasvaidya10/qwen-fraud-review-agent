@@ -112,7 +112,7 @@ The labels come from the same policy the rules follow, so rules should be right 
 
 ### Release gate on a real, worse model: _pending_
 
-So far the gate has only judged made-up results. In a demo it passed one release and blocked eleven that should not pass. Some of its limits still wait for the validation run, so it currently blocks every release.
+So far the gate has only judged made-up results. In a demo it passed one release and blocked eleven that should not pass. Its limits are now final, and no real model has been judged yet.
 
 ### Smoke test: passed
 

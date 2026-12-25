@@ -56,6 +56,42 @@ def test_placeholder_limits_block(repo):
     assert gate(repo, repo.add_release("good"))[1] == {"THRESHOLDS_NOT_FINAL"}
 
 
+def withhold(m, results, b):
+    for row in results:
+        row["problems"] = ["evidence_does_not_support_decision"]
+
+
+def lose_answers(m, results, b):
+    """Withhold enough good decisions to leave under half of the cases decided without a person."""
+    decided = [r for r in results if r["recommendation"]["decision"] != "escalate"]
+    withhold(m, decided[: len(decided) - len(results) // 2 + 1], b)
+
+
+def failed_limits(decision):
+    return {v["message"].split()[0] for v in decision["violations"] if v["code"] == "LIMIT_FAILED"}
+
+
+def test_withholding_every_answer_blocks_release(repo):
+    """The model's own metrics still pass, so only the service's limits can catch this."""
+    code, codes, decision = gate(repo, repo.add_release("withheld", change=withhold))
+    assert (code, codes) == (1, {"LIMIT_FAILED"})
+    assert failed_limits(decision) == {"service_automatic_resolution_rate", "service_mean_cost"}
+    metrics = json.loads((repo.root / "out" / "report.json").read_text())["metrics"]
+    assert metrics["service_automatic_resolution_rate"]["value"] == 0
+    assert metrics["service_mean_cost"]["value"] == 1
+
+
+def test_service_must_decide_half_of_the_cases_itself(repo):
+    _, _, decision = gate(repo, repo.add_release("withheld", change=lose_answers))
+    assert failed_limits(decision) == {"service_automatic_resolution_rate"}
+
+
+def test_service_limits_match_the_models_in_the_real_config():
+    limits = {row["metric"]: row for row in json.loads((GATE / "config.json").read_text())["gate_config"]["limits"]}
+    assert limits["automatic_resolution_rate"]["min"] == limits["service_automatic_resolution_rate"]["min"] == 0.5
+    assert limits["mean_cost"]["max"] == limits["service_mean_cost"]["max"] == 0.8
+
+
 def drop_case(m, results, b):
     results.pop()
 

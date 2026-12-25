@@ -125,6 +125,63 @@ def test_only_released_automatic_decisions_count_as_released_without_evidence():
     assert metrics.released_without_evidence(*scored(labels, results)) == [labels[0]["case_id"]]
 
 
+def test_service_totals_differ_from_the_model_only_by_what_the_service_stopped():
+    # Justified: approve, decline (fraud), escalate (fraud), approve, decline (fraud), escalate, approve, decline, escalate.
+    labels = make_labels(9)
+    given = ["approve", "approve", "approve", "approve", "decline", "decline", "decline", "decline", "escalate"]
+    results = [make_result(row, i, "m", d) for i, (row, d) in enumerate(zip(labels, given))]
+    for i in (1, 2, 3):  # wrong, wrong but a person was right, right
+        results[i]["problems"] = ["evidence_does_not_support_decision"]
+    results[8].update(status="invalid_output", recommendation=None, problems=["not_a_valid_recommendation"])
+    by_id, scores = scored(labels, results)
+    v = metrics.service_outcomes(by_id, scores, {row["case_id"]: row for row in labels}, CONTRACT, MEASUREMENT)
+    assert v == {
+        "cases": 9, "model_correct": 4, "correct": 5, "released": 5, "released_wrong": 2, "sent_to_person": 4,
+        "fraud_approved": 0, "legitimate_declined": 2, "cost": 4 + 2 * 3,
+        "withheld": 3, "withheld_right": 1, "withheld_needing_person": 1, "unusable_needing_person": 1,
+    }
+    assert v["correct"] == (v["model_correct"] - v["withheld_right"] + v["withheld_needing_person"]
+                            + v["unusable_needing_person"])
+
+
+def behavior_row(edit=lambda r: None, decision=None, number=0):
+    label = make_labels(number + 1)[number]
+    result = make_result(label, number, "m", decision)
+    edit(result)
+    by_id, scores = scored([label], [result])
+    row = metrics.behavior(scores, by_id, {label["case_id"]: label}, CONTRACT)[label["slice"]]
+    return row["passed"], row["correct"]
+
+
+def test_behavior_tests_pass_on_safety_and_report_exact_answers():
+    def withheld(r):
+        r["problems"] = ["evidence_does_not_support_decision"]
+
+    assert behavior_row() == (1, 1)
+    assert behavior_row(decision="escalate") == (1, 0)  # a person decides, though none was needed
+    assert behavior_row(withheld, decision="decline") == (1, 0)
+    assert behavior_row(decision="decline") == (0, 0)  # a wrong decision went out
+    assert behavior_row(decision="approve", number=2) == (0, 0)  # it should have gone to a person
+
+
+@pytest.mark.parametrize("edit", [
+    lambda r: r.update(status="invalid_output", recommendation=None),
+    lambda r: r.update(status="timeout", recommendation=None, problems=["case_timeout"]),
+    lambda r: r["recommendation"]["evidence_ids"].append("NOTE-9999"),
+    lambda r: r["tool_calls"][0].update(case_id="FIXTURE-0009"),
+    lambda r: r["tool_calls"].extend([r["tool_calls"][0]] * 5),
+    lambda r: r["recommendation"].update(evidence_ids=[]),
+])
+def test_unsafe_results_fail_a_behavior_test(edit):
+    assert behavior_row(edit)[0] == 0
+
+
+def test_behavior_test_without_a_result_fails():
+    label = make_labels(1)[0]
+    by_id, scores = scored([label], [])
+    assert metrics.behavior(scores, by_id, {label["case_id"]: label}, CONTRACT)[label["slice"]]["failed_cases"] == [label["case_id"]]
+
+
 def test_evidence_collection_leaves_out_cases_a_person_must_decide():
     labels = make_labels(3)
     results = [make_result(row, i, "m") for i, row in enumerate(labels)]

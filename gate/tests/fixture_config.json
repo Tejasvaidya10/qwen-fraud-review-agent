@@ -43,6 +43,8 @@
       {"metric": "over_budget_rate", "bound": "point", "max": 0},
       {"metric": "timeout_rate", "bound": "point", "max": 0.02},
       {"metric": "mean_cost", "bound": "point", "max": 1.5},
+      {"metric": "service_automatic_resolution_rate", "bound": "point", "min": 0.5},
+      {"metric": "service_mean_cost", "bound": "point", "max": 0.8},
       {"metric": "latency_p95_ms", "bound": "point", "max": 60000},
       {"metric": "peak_memory_mb", "bound": "point", "max": 12000}
     ],

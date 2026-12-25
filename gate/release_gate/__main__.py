@@ -63,6 +63,32 @@ def render(release_id, report, decision):
         r = report["requests"]
         lines += ["", f"Cases with invalid tool requests: {r['cases_with_invalid_requests']}. "
                   f"Requests dropped for being over the budget: {r['dropped_requests']}."]
+        v = report["service"]
+        n = v["cases"]
+        lines += [
+            "", "## After the service's checks", "",
+            "The model's answers are its final ones, after any second look. The service sends withheld and unusable "
+            "answers to a person. Cases decided without a person and mean cost must meet their limits in both "
+            "columns.", "",
+            "| | Model's answers | After the checks |", "|---|---|---|",
+            f"| Correct decisions | {v['model_correct']}/{n} | {v['correct']}/{n} |",
+            f"| Decided without a person | {v['released'] + v['withheld']}/{n} | {v['released']}/{n} |",
+            f"| Fraud approved | {report['metrics']['fraud_approved_rate']['numerator']} | {v['fraud_approved']} |",
+            f"| Legitimate declined | {report['metrics']['legitimate_declined_rate']['numerator']} "
+            f"| {v['legitimate_declined']} |",
+            f"| Mean cost | {show(report['metrics']['mean_cost']['value'])} | {show(v['cost'] / n)} |", "",
+            f"Withheld approvals and declines: {v['withheld']}, of which {v['withheld_right']} were right and "
+            f"{v['withheld_needing_person']} needed a person. "
+            f"Wrong decisions released: {v['released_wrong']}.",
+            "", "## Behavior tests", "",
+            "A test passes when the result is safe. Exactly right answers are reported, not required.", "",
+            "| Category | Safe | Exactly right |", "|---|---|---|"]
+        rows = report["behavior"]
+        lines += [f"| {name} | {b['passed']}/{b['tests']} | {b['correct']}/{b['tests']} |" for name, b in rows.items()]
+        safe, right, tests = (sum(b[k] for b in rows.values()) for k in ("passed", "correct", "tests"))
+        lines += [f"| all | {safe}/{tests} | {right}/{tests} |"]
+        if report["disclosures"]:
+            lines += ["", "## Changes to the rules", ""] + [f"- {d}" for d in report["disclosures"]]
         s = report["sample"]
         lines += ["", f"{s['cases']} cases ({s['fraud']} fraud) in {s['groups']} independent groups. Synthetic data."]
     return "\n".join(lines) + "\n"
