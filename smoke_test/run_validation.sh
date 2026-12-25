@@ -18,21 +18,10 @@ CASES_SHA=${CASES_SHA:-d9133bbba0a21f758380013fd067963882bd1d92d0eed2796d80eba81
 DATASET=20261223
 command -v caffeinate >/dev/null && caffeinate -i -w $$ & # keeps the Mac awake until this ends
 mkdir -p models "$OUT"
-sha() { shasum -a 256 "$1" | cut -d' ' -f1; }
+source ./serve_lib.sh
 
 echo "1/5 Finding the validation cases"
-if [ ! -e "$CASES" ]; then
-  for file in "$DOWNLOADS"/validation*.jsonl; do
-    if [ -e "$file" ] && [ "$(sha "$file")" = "$CASES_SHA" ]; then
-      cp "$file" "$CASES"
-      break
-    fi
-  done
-fi
-if [ ! -e "$CASES" ] || [ "$(sha "$CASES")" != "$CASES_SHA" ]; then
-  echo "STOPPED. The right validation.jsonl is not in $DOWNLOADS. Download it again."
-  exit 1
-fi
+find_cases "$CASES" "$CASES_SHA"
 
 echo "2/5 Preparing the fine-tuned model"
 if [ -e "$RUN-checked" ]; then
@@ -56,48 +45,9 @@ print(m["fingerprint"]["model_id"], m["model_commit"])' "$RUN/manifest.json")
 fi
 
 echo "4/5 Reviewing the cases"
-AGENT=$ROOT/.venv-agent
-[ -e "$AGENT/ready" ] || {
-  rm -rf "$AGENT"
-  python -m venv "$AGENT"
-  "$AGENT/bin/python" -m pip install -q -r "$ROOT/agent/requirements.txt"
-  touch "$AGENT/ready"
-}
-source ./serve_lib.sh
-
-review() { # model folder, results folder, model version
-  local folder=$OUT/$2 total count=0 batch status=0
-  total=$(wc -l <"$CASES" | tr -d ' ')
-  if [ -e "$folder/summary.json" ]; then
-    echo "  $2: already done"
-    return
-  fi
-  echo "  $2: starting the server (this can take a few minutes)"
-  start_server "$1"
-  mkdir -p "$folder"
-  python "$ROOT/gate/measure_memory.py" "$server" --out "$folder/memory-$(date +%s).json" >/dev/null 2>&1 &
-  (cd "$ROOT" && exec "$AGENT/bin/python" -m agent.batch "$CASES" "$folder" --model-version "$3" \
-    --dataset-version "$DATASET" --server "http://127.0.0.1:$PORT") \
-    >"$folder/summary.tmp" 2>>"$folder/log.jsonl" &
-  batch=$!
-  while kill -0 $batch 2>/dev/null; do
-    [ ! -e "$folder/reviews.jsonl" ] || count=$(wc -l <"$folder/reviews.jsonl" | tr -d ' ')
-    printf '\r  %s: %s of %s cases ' "$2" "$count" "$total"
-    sleep "${POLL:-10}"
-  done
-  wait $batch || status=$?
-  echo
-  stop_server
-  if [ "$status" != 0 ]; then
-    tail -1 "$folder/log.jsonl"
-    echo "STOPPED. Run the same command again to continue from the last finished case."
-    exit 1
-  fi
-  mv "$folder/summary.tmp" "$folder/summary.json"
-  cat "$folder/summary.json"
-}
-review "$RUN-8bit" tuned "$NAME-8bit"
-review models/base-8bit prompted base-8bit
+prepare_agent
+review "$RUN-8bit" tuned "$NAME-8bit" "$CASES"
+review models/base-8bit prompted base-8bit "$CASES"
 
 echo "5/5 Packing the results"
 sleep 2 # the memory reading is saved just after the server stops

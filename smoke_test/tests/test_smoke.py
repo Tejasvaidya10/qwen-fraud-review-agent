@@ -205,7 +205,7 @@ def fake_mac(folder, *runs):
         with zipfile.ZipFile(downloads / f"{run}.zip", "w") as z:
             for name, content in files.items():
                 z.writestr(f"{run}/{name}", content)
-    for name in ("run_mac.sh", "run_validation.sh", "serve_lib.sh"):
+    for name in ("run_mac.sh", "run_validation.sh", "run_final_test.sh", "serve_lib.sh", "describe_model.py"):
         shutil.copy(HERE.parent / name, scripts)
     (scripts / "mac_convert.py").write_text("raise SystemExit('converting')")
     return folder
@@ -281,37 +281,46 @@ HTTPServer(("127.0.0.1", int(os.environ["PORT"])), Handler).serve_forever()
 """
 
 
-def test_validation_continues_after_the_server_dies(tmp_path):
-    """The whole script with stand-ins for the models, the server and the converter."""
-    fake_mac(tmp_path, "main-1")
-    scripts = tmp_path / "smoke_test"
+def add_stand_ins(folder):
+    """Stand-ins for the models, the server and the converter, so a whole script can run."""
+    scripts = folder / "smoke_test"
     for name in ("agent", "contract", "evaluator"):
-        shutil.copytree(HERE.parent.parent / name, tmp_path / name)
+        shutil.copytree(HERE.parent.parent / name, folder / name)
     convert = "import pathlib, sys\np = pathlib.Path(sys.argv[2])\np.mkdir()\n"
     (scripts / "mac_convert.py").write_text(convert + "(p / 'conversion.json').write_text('{}')")
     (scripts / "mac_check.py").write_text("print('PASSED')")
     (scripts / "fake_server.py").write_text(FAKE_SERVER)
     (scripts / "mac_serve.sh").write_text(f'#!/bin/bash\nexec "{sys.executable}" fake_server.py "$1"\n')
     (scripts / "mac_serve.sh").chmod(0o755)
-    with open(tmp_path / "bin" / "activate", "a") as f:
+    with open(folder / "bin" / "activate", "a") as f:
         f.write("hf() { mkdir -p models/base; }\n")
-    (tmp_path / ".venv-agent" / "bin").mkdir(parents=True)
-    (tmp_path / ".venv-agent" / "ready").touch()
-    python = tmp_path / ".venv-agent" / "bin" / "python"
+    (folder / ".venv-agent" / "bin").mkdir(parents=True)
+    (folder / ".venv-agent" / "ready").touch()
+    python = folder / ".venv-agent" / "bin" / "python"
     python.write_text(f'#!/bin/bash\nexec "{sys.executable}" "$@"\n')
     python.chmod(0o755)
+
+
+def toy_cases(path, prefix, count):
     summary = {name: "toy" for name in ("payment_id", "account_id", "device_id", "shipping_address_id")}
     summary |= {"amount_usd": 9000, "authorized_at": "2026-01-01T00:00:00Z"}
-    lines = [
-        json.dumps({"case_summary": {"case_id": f"toy-{i}"} | summary, "tool_results": {}}) + "\n"
-        for i in range(4)
-    ]
-    cases = tmp_path / "downloads" / "validation (1).jsonl"
-    cases.write_text("".join(lines))
+    cases = [{"case_summary": {"case_id": f"{prefix}-{i}"} | summary, "tool_results": {}} for i in range(count)]
+    path.write_text("".join(json.dumps(c) + "\n" for c in cases))
+    return traces.sha256_file(path)
+
+
+def free_port():
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
-        port = str(s.getsockname()[1])
-    env = {"PORT": port, "POLL": "1", "CASES_SHA": traces.sha256_file(cases)}
+        return str(s.getsockname()[1])
+
+
+def test_validation_continues_after_the_server_dies(tmp_path):
+    """The whole script with stand-ins for the models, the server and the converter."""
+    fake_mac(tmp_path, "main-1")
+    add_stand_ins(tmp_path)
+    cases_sha = toy_cases(tmp_path / "downloads" / "validation (1).jsonl", "toy", 4)
+    env = {"PORT": free_port(), "POLL": "1", "CASES_SHA": cases_sha}
 
     output = run_script(tmp_path, "run_validation.sh", DIE_AT="3", **env)
     results = tmp_path / "runs" / "validation-main-1"
@@ -328,6 +337,69 @@ def test_validation_continues_after_the_server_dies(tmp_path):
         assert json.loads((results / name / "run.json").read_text())["served_model"] == f"models/{folder}"
     with zipfile.ZipFile(tmp_path / "downloads" / "validation-main-1-results.zip") as z:
         assert "validation-main-1/prompted/results.jsonl" in z.namelist()
+
+
+def test_final_test_runs_only_when_frozen_and_never_repeats_a_case(tmp_path):
+    fake_mac(tmp_path)
+    add_stand_ins(tmp_path)
+    models = tmp_path / "smoke_test" / "models"
+    for name in ("main-2-8bit", "base-8bit"):
+        (models / name).mkdir(parents=True)
+        for file in ("conversion.json", "config.json", "chat_template.jinja", "model.safetensors"):
+            (models / name / file).write_text('{"bits": 8}')
+    (models / "main-2").mkdir()
+    (models / "main-2" / "manifest.json").write_text("{}")
+    config = tmp_path / "gate" / "config.json"
+    config.parent.mkdir()
+    config.write_text('{"gate_config": {"thresholds_status": "placeholder"}}')
+    (tmp_path / ".gitignore").write_text("runs/\nmodels/\ndownloads/\n.venv-agent/\n__pycache__/\n")
+
+    def commit():
+        for command in (["init", "-q"], ["add", "-A"], ["-c", "user.name=t", "-c", "user.email=t@example.com",
+                                                      "-c", "commit.gpgsign=false", "commit", "-qm", "toy"]):
+            subprocess.run(["git", *command], cwd=tmp_path, check=True)
+
+    commit()
+    downloads = tmp_path / "downloads"
+    env = {"PORT": free_port(), "POLL": "1", "HOLDOUT_SHA": toy_cases(downloads / "holdout.jsonl", "toy-h", 3),
+           "CHALLENGE_SHA": toy_cases(downloads / "challenge.jsonl", "toy-c", 2)}
+
+    def run(die_at="0"):
+        return run_script(tmp_path, "run_final_test.sh", "main-2", DIE_AT=die_at, **env)
+
+    assert "limits in gate/config.json are not final" in run()
+    config.write_text('{"gate_config": {"thresholds_status": "final"}}')
+    assert "files were changed on this Mac" in run()
+    commit()
+    assert "run_validation.sh main-2" in run()
+    (models / "main-2-checked").touch()
+
+    assert "continue from the last finished case" in run(die_at="3")
+    results = tmp_path / "runs" / "final-main-2"
+    first = (results / "tuned-holdout" / "reviews.jsonl").read_text()
+    assert len(first.splitlines()) == 2
+
+    weights = models / "main-2-8bit" / "model.safetensors"
+    good = weights.read_text()
+    weights.write_text("another model")
+    assert "A model differs" in run()
+    weights.write_text(good)
+    (tmp_path / "agent" / "README.md").write_text("changed")
+    commit()
+    assert "The code changed since this test began" in run()
+    subprocess.run(["git", "reset", "-q", "--hard", "HEAD~1"], cwd=tmp_path, check=True)
+
+    assert "DONE" in run()
+    assert (results / "tuned-holdout" / "reviews.jsonl").read_text().startswith(first)
+    for folder, prefix, count, model in (
+        ("tuned-holdout", "toy-h", 3, "main-2-8bit"), ("tuned-challenge", "toy-c", 2, "main-2-8bit"),
+        ("prompted-holdout", "toy-h", 3, "base-8bit"), ("prompted-challenge", "toy-c", 2, "base-8bit"),
+    ):
+        rows = [json.loads(r) for r in (results / folder / "results.jsonl").read_text().splitlines()]
+        assert [r["service"]["case_id"] for r in rows] == [f"{prefix}-{i}" for i in range(count)]
+        assert {r["service"]["model_version"] for r in rows} == {model}
+    with zipfile.ZipFile(downloads / "final-main-2-results.zip") as z:
+        assert {"final-main-2/models.json", "final-main-2/code_commit"} <= set(z.namelist())
 
 
 def test_notebook_is_up_to_date():

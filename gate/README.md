@@ -14,6 +14,14 @@ python -m pytest gate/tests -q && opa test gate/policy        # tests
 
 A release is a folder `releases/<release_id>/` with `manifest.json`, `results.jsonl` and `behavior_results.jsonl`, in the formats under `schemas/`. Name it in `releases/candidate.json`. Change limits in an earlier pull request than the results.
 
+`make_release.py` builds that folder from the output of `smoke_test/run_final_test.sh`. It needs the two labels files that `gate/config.json` pins, and the trained adapter:
+
+```bash
+PYTHONPATH=gate python gate/make_release.py runs/final-main-2 --release-id main-2 \
+    --labels HOLDOUT_LABELS --behavior-labels BEHAVIOR_LABELS --adapter adapter_model.safetensors \
+    --license base_model=SPDX_ID --license adapter=SPDX_ID --license dataset=SPDX_ID
+```
+
 Exit codes: 0 allowed, 1 blocked, 2 the gate could not run.
 
 Measure the model server's peak memory on the Mac while the evaluation runs, and stop it with Ctrl-C. It prints `peak_memory_mb` for the manifest:

@@ -7,10 +7,12 @@ This proves the whole path works before the real training run. It trains a small
 | `fraud_smoke_test.ipynb` | Colab | Train, merge and save reference outputs |
 | `run_mac.sh` | Mac | Do all the Mac steps below with one command |
 | `run_validation.sh` | Mac | Run the validation cases through the fine-tuned and the plain model |
+| `run_final_test.sh` | Mac | Run the final test on both models, once the release limits are frozen |
+| `describe_model.py` | Mac | Record the hashes and versions of the models a test uses |
 | `mac_convert.py` | Mac | Convert the merged model to MLX |
 | `mac_serve.sh` | Mac | Serve it on `127.0.0.1:8000` |
 | `mac_check.py` | Mac | Compare it with the Colab outputs |
-| `serve_lib.sh` | Mac | Starts and stops the server for the two `run_` scripts |
+| `serve_lib.sh` | Mac | Starts and stops the server and reviews the cases for the `run_` scripts |
 | `traces.py`, `colab_train.py` | Both, Colab | Code the notebook carries inside it |
 
 After changing `traces.py`, `colab_train.py` or the contract, run `python build_notebook.py`. It also builds the main training notebook in `training/`.
@@ -79,6 +81,16 @@ bash smoke_test/run_validation.sh main-1
 ```
 
 It needs about 25 GB of free disk space after the download, and an internet connection for the base model. If it stops, run it again: it continues from the last finished case. The results go in `runs/validation-main-1/`, and a zip of them in Downloads.
+
+### The final test
+Run this once, after the limits in `gate/config.json` are final and merged. Put `holdout.jsonl` and `challenge.jsonl` in Downloads, then:
+
+```bash
+git pull
+bash smoke_test/run_final_test.sh main-2
+```
+
+It reviews the holdout and the challenge cases with both models, 460 reviews in all, about 2.5 hours. It refuses to start if the limits are not final, project files were changed, or the model has not been through `run_validation.sh`. If it stops, run it again: finished cases are kept and never repeated, and it checks that the code and models are still the same. The results go in `runs/final-main-2/`, and a zip of them in Downloads. `gate/README.md` says how to turn them into a release.
 
 ### The prompted model
 The comparison also needs the base model, converted and served the same way. Use the exact version the run was trained from, which is `model_commit` in its `manifest.json`:
