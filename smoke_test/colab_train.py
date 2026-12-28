@@ -17,6 +17,7 @@ from traces import (
     is_sealed,
     load_contract,
     load_first_prompts,
+    load_note_reading,
     load_traces,
     render,
     seal,
@@ -42,6 +43,7 @@ class Settings:
     work_dir: str  # on Google Drive
     run_name: str
     model_revision: str = "main"
+    start_adapter: str | None = None  # an earlier run's adapter folder to continue from, never written to
     data_file: str = "traces.jsonl"
     schema_file: str = "tool_schemas.json"
     prompt_file: str = "prompt_text.json"
@@ -135,7 +137,13 @@ def load_data(settings):
     """Load and check the traces. Needs no GPU, so run it before using one."""
     work = Path(settings.work_dir)
     tools, schema = load_contract(work / settings.schema_file, work / settings.prompt_file)
-    train, held_out = load_traces(work / settings.data_file, tools, schema, settings.eval_count)
+    train, held_out = load_traces(
+        work / settings.data_file,
+        tools,
+        schema,
+        settings.eval_count,
+        reading=load_note_reading(work / settings.prompt_file),
+    )
     if settings.expected_train not in (None, len(train)):
         raise TraceError(
             f"expected {settings.expected_train} training traces but found {len(train)}. "
@@ -144,7 +152,7 @@ def load_data(settings):
     system = json.loads((work / settings.prompt_file).read_text(encoding="utf-8")).get(
         "system_prompt"
     )
-    if system and any(r["messages"][0]["content"] != system for r in train + held_out):
+    if system and any(r["messages"][0]["content"] != system for r in train + held_out if r["tools"]):
         raise TraceError("the traces use a different system prompt from the contract")
     first_prompts = []
     if settings.validation_file:
@@ -157,7 +165,7 @@ def load_data(settings):
     tokenizer = AutoTokenizer.from_pretrained(settings.model_id, revision=settings.model_revision)
     encoded, too_long = [], []
     for row in train:
-        item = encode_trace(tokenizer, row["messages"], tools)
+        item = encode_trace(tokenizer, row["messages"], row["tools"])
         encoded.append(item)
         if len(item["input_ids"]) > settings.max_length:
             too_long.append(f"{row['id']} ({len(item['input_ids'])} tokens)")
@@ -242,6 +250,10 @@ def _fingerprint(settings):
     for name in ("work_dir", "save_steps", "max_new_tokens", "validation_file", "first_replies"):
         values.pop(name)
     work = Path(settings.work_dir)
+    if settings.start_adapter:
+        values["start_adapter_sha256"] = sha256_file(
+            Path(settings.start_adapter) / "adapter_model.safetensors"
+        )
     values["data_sha256"] = sha256_file(work / settings.data_file)
     values["schema_sha256"] = sha256_file(work / settings.schema_file)
     values["prompt_sha256"] = sha256_file(work / settings.prompt_file)
@@ -250,7 +262,7 @@ def _fingerprint(settings):
 
 def train(settings, data):
     """Train the adapter. Run it again after a disconnect to continue."""
-    from peft import LoraConfig, get_peft_model, prepare_model_for_kbit_training
+    from peft import LoraConfig, PeftModel, get_peft_model, prepare_model_for_kbit_training
 
     if is_sealed(settings.adapter_dir):
         print("This run already has an adapter. Change RUN_NAME to train again.")
@@ -288,16 +300,19 @@ def train(settings, data):
     model = prepare_model_for_kbit_training(
         model, gradient_checkpointing_kwargs={"use_reentrant": False}
     )
-    model = get_peft_model(
-        model,
-        LoraConfig(
-            r=settings.lora_r,
-            lora_alpha=settings.lora_alpha,
-            lora_dropout=settings.lora_dropout,
-            target_modules=LORA_TARGETS,
-            task_type="CAUSAL_LM",
-        ),
-    )
+    if settings.start_adapter:
+        model = PeftModel.from_pretrained(model, settings.start_adapter, is_trainable=True)
+    else:
+        model = get_peft_model(
+            model,
+            LoraConfig(
+                r=settings.lora_r,
+                lora_alpha=settings.lora_alpha,
+                lora_dropout=settings.lora_dropout,
+                target_modules=LORA_TARGETS,
+                task_type="CAUSAL_LM",
+            ),
+        )
     progress = SaveProgress(settings, manifest.get("training_minutes", 0) if resume_from else 0)
     trainer = AssistantOnlyTrainer(
         model=model,

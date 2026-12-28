@@ -114,11 +114,11 @@ def make_trace(case, rng):
         results[tool] = got
         msgs += [{"role": "assistant", "content": "", "tool_calls": [{"type": "function", "function": {
             "name": tool, "arguments": {"case_id": s["case_id"]}}}]},
-            {"role": "tool", "name": tool, "content": json.dumps(got)}]
+            {"role": "tool", "name": tool, "content": json.dumps(policy.with_facts(s, results, got))}]
     decision, code = policy.decide(s["amount_usd"], facts)
     ids = [r["evidence_id"] for r in results.values() if "evidence_id" in r]
     ids += [n["evidence_id"] for r in results.values() for n in r.get("notes", [])]
-    rec = {"decision": decision, "reason_code": code, "evidence_ids": ids, "unknown_facts": [],
+    rec = {"note_facts": {k: facts[k] for k in ("S3", "C1", "M4")}, "decision": decision, "reason_code": code, "evidence_ids": ids, "unknown_facts": [],
            "conflicting_facts": [], "explanation": "placeholder"}
     return {"case_id": s["case_id"], "messages": [{"role": "system", "content": "x"},
             {"role": "user", "content": json.dumps(s)}, *msgs, {"role": "assistant", "content": json.dumps(rec)}]}

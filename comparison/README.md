@@ -22,3 +22,10 @@ Add `--made-up` when the results are not real. The notice then appears in the re
 ```bash
 PYTHONPATH=gate python -m comparison.compare labels.jsonl rules=rules.jsonl prompted=prompted.jsonl tuned=tuned.jsonl
 ```
+
+`planned.py` makes the three comparisons that were fixed before the third round's results existed: accuracy on the cases that need a note, overall accuracy and mean policy cost. It shows them for the first answers, the final answers and the service's outcomes:
+
+```bash
+PYTHONPATH=gate python -m comparison.planned labels.jsonl cases.jsonl \
+    --candidate runs/tuned/reviews.jsonl --other runs/prompted/reviews.jsonl runs/rules/results.jsonl
+```

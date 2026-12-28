@@ -52,7 +52,7 @@ class Account:
 
 
 def make_account(rng, ids, paid, new: bool) -> Account:
-    opened = before(rng, paid, 3, 25) if new else before(rng, paid, 420, 2600)
+    opened = before(rng, paid, 4, 25) if new else before(rng, paid, 420, 2600)
     country = rng.choices(list(c.COUNTRIES), weights=[8] + [1] * (len(c.COUNTRIES) - 1))[0]
     return Account(ids.new("ACC"), country, opened, ids.new("ADR"),
                    [ids.new("DVC") for _ in range(rng.randint(1, 3))],

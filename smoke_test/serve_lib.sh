@@ -89,7 +89,7 @@ review() { # model folder, results folder, model version, case file
   mkdir -p "$folder"
   python "$ROOT/gate/measure_memory.py" "$server" --out "$folder/memory-$(date +%s).json" >/dev/null 2>&1 &
   (cd "$ROOT" && exec "$AGENT/bin/python" -m agent.batch "$4" "$folder" --model-version "$3" \
-    --dataset-version "$DATASET" --server "http://127.0.0.1:$PORT") \
+    --dataset-version "$DATASET" --server "http://127.0.0.1:$PORT" ${BATCH_OPTIONS:-}) \
     >"$folder/summary.tmp" 2>>"$folder/log.jsonl" &
   batch=$!
   while kill -0 $batch 2>/dev/null; do

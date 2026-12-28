@@ -75,6 +75,14 @@ class CaseTools:
         self.calls = []  # rows in the release gate's tool_calls format
 
     @property
+    def summary(self) -> dict:
+        return self._case.summary
+
+    @property
+    def attempts(self) -> dict[str, int]:
+        return dict(self._attempts)
+
+    @property
     def seen_ids(self) -> set[str]:
         return {i for call in self.calls for i in call["evidence_ids"]}
 

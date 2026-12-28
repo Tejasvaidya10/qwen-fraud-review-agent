@@ -85,7 +85,7 @@ flowchart TB
 
 - **The model is not trusted.** Code decides which tools and which case it can reach, caps calls and time, and withholds a recommendation that cites evidence the tools never returned or that the evidence cannot support. The [security tests](tests/test_agent_security.py) assume the model has already been fooled.
 - **Labels are worked out twice.** The labeler and the evaluator are separate implementations of the policy, and a disagreement is reported as an error.
-- **Related cases stay together.** Linked accounts and paired cases never cross between training and evaluation, and one fraud pattern appears only in the final holdout.
+- **Related cases stay together.** Linked accounts and paired cases never cross between training and evaluation, and one fraud pattern never appears in training.
 - **The gate recomputes the quality metrics.** It works from per-case outputs, not from reported scores. Limits must be merged before the results they judge.
 - **The comparison is like for like.** The prompted and fine-tuned models will get the same prompt, tools, limits, 8-bit conversion and server.
 

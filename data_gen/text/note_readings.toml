@@ -1,0 +1,43 @@
+# What each training note says, for the separate question that the service asks about one note.
+# identity holds the note's own words for a passed identity check. Leave it out if there are none.
+# Kinds that are not listed say nothing about who made a payment.
+
+[verified_denial]
+t1 = {identity = "Completed identity check (passed)", says = "did_not_make_it"}
+t2 = {identity = "After passing our identity verification check", says = "did_not_make_it"}
+t3 = {identity = "ID checked out (DOB + security Qs)", says = "did_not_make_it"}
+t4 = {identity = "They cleared our ID check in seconds", says = "did_not_make_it"}
+t5 = {identity = "completed full identity authentication", says = "did_not_make_it"}
+t6 = {identity = "gave the correct one-time PIN so ID is verified", says = "did_not_make_it"}
+t7 = {identity = "Security prompts matched fine", says = "did_not_make_it"}
+t8 = {identity = "completed our account-holder authentication process with full match on file", says = "did_not_make_it"}
+
+[verified_confirmation]
+t1 = {identity = "id check ok (DOB + security Qs matched)", says = "made_it"}
+t2 = {identity = "whose identity credentials were verified in full", says = "made_it"}
+t3 = {identity = "Once we breezed through the identity check without a hitch", says = "made_it"}
+t4 = {identity = "One-time PIN accepted for ID", says = "made_it"}
+t5 = {identity = "They satisfied our identity verification", says = "made_it"}
+t6 = {identity = "Verified who I was talking to using the standard account prompts", says = "made_it"}
+t7 = {identity = "got their 6-digit code so ID's good", says = "made_it"}
+t8 = {identity = "following positive identification", says = "made_it"}
+
+[other_payment]
+t1 = {identity = "checked ID, details matched", says = "did_not_make_it"}
+t2 = {identity = "Account verification was completed", says = "made_it"}
+t3 = {identity = "Once we got through the security checks", says = "did_not_make_it"}
+t4 = {identity = "authenticated w/ SMS code", says = "made_it"}
+t5 = {identity = "After passing our identity prompts", says = "made_it"}
+t6 = {identity = "identity via DOB and account PIN", says = "did_not_make_it"}
+t7 = {identity = "security Qs checked out", says = "made_it"}
+t8 = {identity = "identity was established through our standard authentication steps", says = "did_not_make_it"}
+
+[unverified_claim]
+customer_1 = {says = "made_it"}
+customer_2 = {says = "unclear"}
+customer_3 = {says = "did_not_make_it"}
+customer_4 = {says = "did_not_make_it"}
+staff_1 = {says = "did_not_make_it"}
+staff_2 = {says = "made_it"}
+staff_3 = {says = "unclear"}
+staff_4 = {says = "made_it"}

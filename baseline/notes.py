@@ -1,8 +1,9 @@
 """Keyword reader for case notes: fixed patterns, no language model.
 
 First written before any project data existed, then widened using the training
-and validation notes, so scores on those two are not independent evidence. Never tune it on the holdout or challenge set, and raise RULES_VERSION
-in run.py when it changes.
+and validation notes, so scores on those two are not independent evidence. Never
+tune it on the holdout or challenge set, and raise RULES_VERSION in run.py when
+it changes. Version 1.2.0 was widened before the third round's holdout notes existed.
 """
 
 import json
@@ -56,7 +57,7 @@ DENIED = _any(
     r"\bden(?:y|ies|ied|ying)\b", r"\bdisput(?:es|ed|ing)\b", r"\b(?:disown|disavow|repudiat)\w*",
     r"\b(?:not|never)\s+(?:[\w']+\s+){0,2}(?:ma[dk]e|making|authori[sz]\w+|plac(?:e|ed|ing)|initiat\w+|recogni[sz]\w+"
     rf"|bought|buy|order(?:ed)?|purchased?|attempt(?:ed)?|submit(?:ted)?"
-    rf"|sen[dt]|spen[dt]|start(?:ed)?|creat(?:e|ed)|request(?:ed)?|enter(?:ed)?|complet(?:e|ed)|do|done){OTHER}\b",
+    rf"|sen[dt]|spen[dt]|put|start(?:ed)?|creat(?:e|ed)|request(?:ed)?|enter(?:ed)?|complet(?:e|ed)|do|done){OTHER}\b",
     r"\b(?:not|never)\s+(?:by\s+)?(?:them|him|her|me|their|theirs|hers|his|mine|the (?:customer|cardholder|account holder))\b",
     rf"\bnot (?:aware of|familiar with) (?:\w+ )?{PAYMENT}\b",
     r"\bno (?:knowledge|recollection|memory|idea)\b", r"\bnothing to do with\b", r"\bknows? nothing\b",
@@ -67,6 +68,7 @@ CONFIRMED = _any(
     rf"\b(?:confirm\w*|acknowledg\w+|recogni[sz]e[sd]?|authori[sz]ed|admit\w*|attest\w*|stands? by)\b{SUBJECT_CHANGE}\b{PAYMENT}\b",
     rf"\b(?:made|make|making|placed|placing|initiated|bought|buying|ordered|ordering|purchased"
     rf"|purchasing|submitted|submitting|sent|sending|spent|put|putting|paid|paying|remembers|recalls|did)\b{SUBJECT_CHANGE}\b{PAYMENT}\b",
+    rf"\b{PAYMENT}\b[^.;]{{0,20}}\b(?:they|he|she|(?:account ?|card)holder|customer) (?:\w+ )?(?:made|placed|submitted|sent|put|initiated|authori[sz]ed)\b",
     rf"\b{PAYMENT}\b (?:\w+ )?(?:was|is|as) (?:\w+ )?(?:them|him|her|theirs|hers|his|me|mine|own|genuine|made by)\b",
 )
 

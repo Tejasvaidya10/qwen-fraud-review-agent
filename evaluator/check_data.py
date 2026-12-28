@@ -19,7 +19,7 @@ from pathlib import Path
 from jsonschema import Draft202012Validator
 
 from evaluator import policy
-from evaluator.contract import as_text, schemas
+from evaluator.contract import answer_schema, as_text, note_reading, schemas
 
 SPLITS = ("train", "validation", "holdout", "challenge")
 JUDGMENT_WORDS = re.compile(r"\b(fraud\w*|declin\w*|approv\w*|escalat\w*|legitimate)\b", re.I)
@@ -235,7 +235,12 @@ def check_trace(trace, cases, spec, rep):
             rep.error(cid, "user message is spaced or ordered differently from evaluator.contract.as_text")
     except ValueError:
         rep.error(cid, "user message is not JSON")
-    results, attempts, seen = {}, Counter(), set()
+    results, attempts, seen, cut = {}, Counter(), set(), None
+    if "second_look" in trace:
+        cut = max(i for i, m in enumerate(msgs) if m["role"] == "user")
+        if not check_second_look(trace, case, cut, rep):
+            return
+        msgs = msgs[:cut - 1] + msgs[cut + 1:]
 
     def state():
         facts = policy.derive_facts(summary, results, meanings)
@@ -264,13 +269,13 @@ def check_trace(trace, cases, spec, rep):
             content = json.loads(reply["content"])
         except ValueError:
             content = None
-        if content != stored[attempts[name]]:
+        results[name] = stored[attempts[name]]
+        if content != policy.with_facts(summary, results, results[name]):
             rep.error(cid, f"result of {name} differs from the stored record")
             return
         if reply["content"] != as_text(content):
             rep.error(cid, f"result of {name} is spaced or escaped differently from evaluator.contract.as_text")
         attempts[name] += 1
-        results[name] = content
         seen |= {content["evidence_id"]} if "evidence_id" in content else set()
         seen |= {n["evidence_id"] for n in content.get("notes", [])}
     facts, useful = state()
@@ -281,9 +286,11 @@ def check_trace(trace, cases, spec, rep):
     except (ValueError, TypeError):
         rep.error(cid, "last message is not recommendation JSON")
         return
-    if last["role"] != "assistant" or (bad := problems(spec["recommendation"], rec)):
+    if last["role"] != "assistant" or (bad := problems(answer_schema(), rec)):
         rep.error(cid, f"bad recommendation: {bad if last['role'] == 'assistant' else 'wrong role'}")
         return
+    if rec["note_facts"] != {k: facts[k] for k in ("S3", "C1", "M4")}:
+        rep.error(cid, "note_facts do not follow from the evidence in the trace")
     if (rec["decision"], rec["reason_code"]) != policy.decide(summary["amount_usd"], facts):
         rep.error(cid, "recommendation does not follow from the evidence in the trace")
     if unseen := set(rec["evidence_ids"]) - seen:
@@ -294,6 +301,47 @@ def check_trace(trace, cases, spec, rep):
         rep.error(cid, f"lists known facts as unknown: {wrong}")
     if wrong := [k for k in rec["conflicting_facts"] if facts[k] is not True]:
         rep.error(cid, f"lists facts as conflicting that are not true: {wrong}")
+
+
+def check_second_look(trace, case, cut, rep):
+    """The answer before the second look must really fail the service's check, and must not be learned."""
+    from agent import checks
+    from agent.loop import SECOND_LOOK
+
+    cid, msgs = trace["case_id"], trace["messages"]
+    if cut < 3 or msgs[cut]["content"] != SECOND_LOOK or msgs[cut - 1]["role"] != "assistant":
+        rep.error(cid, "a second look must be the service's message after an answer")
+        return False
+    if any((m.get("train") is False) != (i < cut) for i, m in enumerate(msgs) if m["role"] == "assistant"):
+        rep.error(cid, "exactly the assistant messages before the second look must be marked train: false")
+    results, early = {}, json.loads(msgs[cut - 1]["content"])
+    if bad := problems(answer_schema(), early):
+        rep.error(cid, f"bad first answer: {bad}")
+        return False
+    for call, reply in zip(msgs[2:cut - 1:2], msgs[3:cut - 1:2]):
+        results[call["tool_calls"][0]["function"]["name"]] = {
+            k: v for k, v in json.loads(reply["content"]).items() if k != "record_facts"}
+    seen = {r["evidence_id"] for r in results.values() if "evidence_id" in r}
+    seen |= {n["evidence_id"] for r in results.values() for n in r.get("notes", [])}
+    early.pop("note_facts")
+    if not checks.problems(early, case["case_summary"], results, seen):
+        rep.error(cid, "the service would not send this first answer back")
+    return True
+
+
+def check_reading(row, texts, rep):
+    """A question about one training note, whose quote must really be in the note."""
+    cid, (system, schema) = row.get("case_id", "note reading without an ID"), note_reading()
+    if [m["role"] for m in row["messages"]] != ["system", "user", "assistant"] or row["messages"][0]["content"] != system:
+        rep.error(cid, "must be the note question, one note and one answer")
+        return
+    note, answer = row["messages"][1]["content"], json.loads(row["messages"][2]["content"])
+    if note not in texts:
+        rep.error(cid, "note is not from a training case")
+    if bad := problems(schema, answer):
+        rep.error(cid, f"bad answer: {bad}")
+    elif answer["identity_check"] is not None and answer["identity_check"] not in note:
+        rep.error(cid, "quotes words that are not in the note")
 
 
 def check_folder(folder: Path) -> Report:
@@ -323,8 +371,12 @@ def check_folder(folder: Path) -> Report:
         check_counts(by_split, spec, rep)
         check_shortcuts(by_split["train"], rep)
     usable = {c["case_summary"]["case_id"]: c for s in ("train", "validation") for c in by_split.get(s, [])}
+    texts = {n["text"] for c in by_split.get("train", []) for n in notes_of(c)}
     for trace in load("traces"):
-        check_trace(trace, usable, spec, rep)
+        if trace.get("task") == "note_reading":
+            check_reading(trace, texts, rep)
+        else:
+            check_trace(trace, usable, spec, rep)
     return rep
 
 

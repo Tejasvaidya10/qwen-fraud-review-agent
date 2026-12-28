@@ -12,6 +12,7 @@ from data_gen import config as c
 from data_gen.notes import explain
 from data_gen.records import parse
 from evaluator.contract import as_text, prompt
+from evaluator.policy import with_facts
 
 # The facts named by the rule behind each reason code.
 DECIDING = {
@@ -148,6 +149,7 @@ def recommend(rng, state, templates):
     unknown = [f for f in unknown_that_matter(state, facts) if not state.open(f)] if code == "INSUFFICIENT_EVIDENCE" else []
     unusable = [t for t in c.TOOLS if state.lost(t) and any(t in c.SOURCES[f] for f in unknown)]
     return {
+        "note_facts": {f: facts[f] for f in ("S3", "C1", "M4")},
         "decision": decision,
         "reason_code": code,
         "evidence_ids": cited(state, facts, code, unknown),
@@ -167,7 +169,7 @@ def trace(rng, case, outcomes, templates, held_out=False) -> dict:
         retry = tool if "error" in response else None
         messages.append({"role": "assistant", "content": "", "tool_calls": [
             {"type": "function", "function": {"name": tool, "arguments": {"case_id": summary["case_id"]}}}]})
-        messages.append({"role": "tool", "name": tool, "content": as_text(response)})
+        messages.append({"role": "tool", "name": tool, "content": as_text(with_facts(summary, state.results, response))})
     final = recommend(rng, state, templates)
     if (final["decision"], final["reason_code"]) != (case["hidden"]["decision"], case["hidden"]["reason_code"]):
         raise ValueError(f"{summary['case_id']}: the trace ends in {final['reason_code']}, "

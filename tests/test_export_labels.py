@@ -58,7 +58,9 @@ def run(case, rng):
         ids = [got["evidence_id"]] if "evidence_id" in got else [n["evidence_id"] for n in got.get("notes", [])]
         calls.append({"tool": reply["name"], "case_id": case["case_summary"]["case_id"],
                       "outcome": got.get("error", "ok"), "evidence_ids": ids})
-    return {"status": "completed", "tool_calls": calls, "recommendation": json.loads(messages[-1]["content"])}
+    recommendation = json.loads(messages[-1]["content"])
+    del recommendation["note_facts"]  # the service takes these off too
+    return {"status": "completed", "tool_calls": calls, "recommendation": recommendation}
 
 
 def test_correct_investigations_score_full_marks_in_the_gate(cases, tmp_path):

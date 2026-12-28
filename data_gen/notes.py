@@ -6,6 +6,7 @@ learns to write in an explanation comes from notes.toml and explanations.toml.
 
 import re
 import tomllib
+from collections import Counter
 from datetime import datetime, timedelta
 
 from data_gen import config as c
@@ -63,6 +64,8 @@ class Templates:
     def __init__(self, folder=c.TEXT_DIR):
         self.notes = self._load(folder / "notes.toml")
         self.explanations = self._load(folder / "explanations.toml")
+        self.uses = Counter()  # how often each wording was picked
+        self.readings = self._load(folder / "note_readings.toml")
 
     @staticmethod
     def _load(path):
@@ -81,6 +84,12 @@ class Templates:
     def explanation_choices(self, code):
         return [t for t in self.explanations.get(code, {}).values() if t.strip()]
 
+    def reading(self, template):
+        """The right answer to the question about one training note, given its template ID."""
+        kind, _, name = template.split(".")
+        entry = self.readings.get(kind, {}).get(name, {})
+        return {"identity_check": entry.get("identity"), "customer_says": entry.get("says", "unclear")}
+
     def phrase(self, group, name):
         return self.explanations.get("phrases", {}).get(group, {}).get(name, "").strip()
 
@@ -90,7 +99,7 @@ class Templates:
         need = {x for p in used for x in DRAWS_ON.get(p, [])}
         return [(g, n) for g, names in PHRASES.items() for n in names if (g, n) in need and not self.phrase(g, n)]
 
-    def missing(self, smoke=False):
+    def missing(self, smoke=False, splits=SPLITS):
         """What is still empty, one line each."""
         out = []
         if smoke:
@@ -102,7 +111,7 @@ class Templates:
             out += [f"explanations.toml [phrases.{g}] {n}" for g, n in self.phrases_needed(SMOKE_EXPLANATIONS) if (g, n) in SMOKE_PHRASES]
             return out
         for kind in NOTE_KINDS:
-            for split in SPLITS:
+            for split in splits:
                 empty = [n for n, t in self.note_slots(kind, split).items() if not t.strip()]
                 if empty or not self.note_slots(kind, split):
                     out.append(f"notes.toml [{kind}.{split}]: {', '.join(empty) or 'whole section'}")
@@ -146,6 +155,15 @@ class Templates:
                     check(where, text, *NOTE_KINDS[kind])
                     if kind != "hidden_instruction" and (m := JUDGMENT.search(text)):
                         out.append(f"{where}: can't use the word '{m.group()}'")
+        for kind in ("verified_denial", "verified_confirmation", "unverified_claim", "other_payment"):
+            texts, entries = self.note_slots(kind, "train"), self.readings.get(kind, {})
+            if texts.keys() != entries.keys():
+                out.append(f"note_readings.toml [{kind}]: must have one entry for each training note")
+                continue
+            for name, entry in entries.items():
+                quote = entry.get("identity", "")
+                if texts[name].strip() and (quote not in texts[name] or bool(quote) == (kind == "unverified_claim")):
+                    out.append(f"note_readings.toml [{kind}] {name}: identity must be words from a note about a check")
         for code, (allowed, required) in EXPLANATIONS.items():
             for name, text in self.explanations.get(code, {}).items():
                 if text.strip():
@@ -165,8 +183,8 @@ class Templates:
             out.append(f"explanations.toml: [{code}] is not a reason code")
         return out
 
-    def require(self, smoke=False):
-        rows = self.problems() + self.missing(smoke)
+    def require(self, smoke=False, splits=SPLITS):
+        rows = self.problems() + self.missing(smoke, splits)
         if rows:
             raise TextError("Text to write or fix in data_gen/text/:\n  " + "\n  ".join(rows))
 
@@ -189,20 +207,33 @@ def write_notes(rng, plan, summary, paid, account, payments, ip, split, template
     evidence = evidence_ids(rng, "NOTE", len(plan.notes))
     notes, meanings, used, filled = [], {}, {}, {}
     for eid, kind in zip(evidence, plan.notes):
-        choices = [x for x in templates.note_choices(kind, split) if x[0] not in used.values()]
+        # A trip that is over, or to another country, uses the same wordings but settles nothing.
+        trip = kind in ("travel_confirmed", "travel_elsewhere")
+        choices = [x for x in templates.note_choices("travel_confirmed" if trip else kind, split) if x[0] not in used.values()]
         if not choices:
             raise TextError(f"not enough {kind} notes for {split}")
+        if split == "holdout":
+            # Every wording is tested about equally often, so a rare kind can't miss one by chance.
+            fewest = min(templates.uses[x[0]] for x in choices)
+            choices = [x for x in choices if templates.uses[x[0]] == fewest]
         template, text = rng.choice(choices)
+        if split == "holdout":
+            templates.uses[template] += 1
         style = rng.randrange(4)
         about, author, when = summary["payment_id"], "staff", paid + timedelta(minutes=rng.randint(5, 240))
         values = {"payment_id": summary["payment_id"], "amount": dollars(summary["amount_usd"]),
                   "paid_date": day(style, paid), "paid_time": f"{paid:%H:%M} UTC",
                   "staff": "".join(rng.choices("ABCDEFGHJKLMNPRSTW", k=2)), "customer_name": account.customer}
-        if kind == "travel_confirmed":
+        if trip:
             # The trip covers the payment, and the note is written before the trip starts.
-            start = before(rng, paid, 2, 8)
-            values |= {"country": c.COUNTRIES[ip], "start_date": day(style, start),
-                       "end_date": day(style, paid + timedelta(days=rng.uniform(2, 10)))}
+            start, end, country = before(rng, paid, 2, 8), paid + timedelta(days=rng.uniform(2, 10)), ip
+            if kind == "travel_elsewhere":
+                if rng.random() < 0.5:
+                    country = rng.choice([k for k in c.COUNTRIES if k != ip])
+                else:
+                    start = before(rng, paid, 14, 40)
+                    end = start + timedelta(days=rng.uniform(3, 10))
+            values |= {"country": c.COUNTRIES[country], "start_date": day(style, start), "end_date": day(style, end)}
             about = None
             when = before(rng, start, 1, 10)
         elif kind == "other_payment":
@@ -221,7 +252,8 @@ def write_notes(rng, plan, summary, paid, account, payments, ip, split, template
         values["note_date"] = day(style, when)
         notes.append({"evidence_id": eid, "written_at": iso(when), "author_role": author, "payment_id": about,
                       "text": fill(text, values)})
-        meanings[eid], used[eid], filled[eid] = kind, template, values
+        meanings[eid] = "irrelevant" if kind == "travel_elsewhere" else kind
+        used[eid], filled[eid] = template, values
     return sorted(notes, key=lambda n: n["written_at"]), meanings, used, filled
 
 

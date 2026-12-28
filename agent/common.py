@@ -11,6 +11,10 @@ from evaluator.contract import schemas
 
 CONFIG_FILE = Path(__file__).parent / "config.json"
 logger = logging.getLogger("agent")
+# model: only the model asks for records.
+# fill_gaps: when the model answers, the service fetches any record that could still change the outcome.
+# account_first: the service fetches the account details before the model starts.
+LOOKUPS = ("model", "fill_gaps", "account_first")
 
 
 @dataclass(frozen=True)
@@ -24,10 +28,15 @@ class Config:
     model_timeout_s: float
     case_timeout_s: float
     second_look: bool  # ask the model once more when its answer fails a check
+    record_facts: bool  # add the facts that code works out to each tool result
+    reread_notes: bool  # release a decision only if a separate reading of its notes agrees
+    lookups: str = "model"  # who makes sure records are fetched, one of LOOKUPS
 
 
 def load_config(path=CONFIG_FILE) -> Config:
     config = Config(**json.loads(Path(path).read_text()))
+    if config.lookups not in LOOKUPS:
+        raise ValueError(f"{path}: lookups must be one of {', '.join(LOOKUPS)}")
     prompt_version = json.loads((CONTRACT_DIR / "prompt_text.json").read_text())["prompt_version"]
     if config.prompt_version != prompt_version:
         raise ValueError(f"{path} is for prompt {config.prompt_version}, but contract/ has {prompt_version}")

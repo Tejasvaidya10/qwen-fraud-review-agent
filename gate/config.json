@@ -2,18 +2,20 @@
   "gate_config": {
     "note": "Final, frozen before any model saw the holdout. The evidence, tool request, time and memory limits come from the 150 validation cases of main-2 with the second look, by rules agreed beforehand.",
     "disclosures": [
-      "The second look was added on 2026-12-25, after seeing this model's validation results. Without it, the model missed the accuracy limit on validation.",
+      "The second look was added on 2026-12-25, after seeing main-2's validation results. Without it, main-2 missed the accuracy limit on validation.",
       "The behavior tests first required every answer to be exactly right. On 2026-12-25, after seeing validation results and before any model saw these tests, this changed to requiring every result to be safe. Exactly right answers are still reported. The holdout's limits did not change because of this.",
-      "On 2026-12-25, before any model saw the holdout, the 50% minimum for cases decided without a person and the 0.8 maximum for mean cost were also applied to the service's outcomes. Every withheld or unusable answer counts as human review. The limits on the model's answers stay as they were."
+      "On 2026-12-25, before any model saw the holdout, the 50% minimum for cases decided without a person and the 0.8 maximum for mean cost were also applied to the service's outcomes. Every withheld or unusable answer counts as human review. The limits on the model's answers stay as they were.",
+      "main-2 failed this gate on 2026-12-25 and its 200 test cases became validation data. The new holdout has 200 cases from 28 new notes and was locked before main-3 was trained. No limit changed. The 25 behavior tests are the ones main-2 was judged on.",
+      "main-4 continues from main-3, which failed the evidence limit on validation. Its extra training data was chosen from main-3's validation errors, so its validation results are weaker evidence than this holdout. It met every limit there but missed one internal goal: 64 of 69 needed account lookups, where 66 were wanted."
     ],
     "thresholds_status": "final",
     "allow_fixtures": false,
     "pins": {
-      "dataset_version": "20261223",
-      "labels_sha256": "bacaa6e8f9b480c36a3b7dbfa74d97f68e5b032a08fdb5f1e279e1d2ee4cf158",
+      "dataset_version": "20261226",
+      "labels_sha256": "12e10ad9c3d0fee7a4eda2eb82c5825662c7d8bc0178bfc9982ec7bfc09bb9e1",
       "behavior_labels_sha256": "1c91ad5852eb7f64ca19859d03554450f2c41109eba421cabe8ef461cf768bff",
-      "eval_config_version": "2",
-      "eval_config_sha256": "eea3c1056783b4224c23d1d555412ba297dc27afd301d8b14e677d0e32208006",
+      "eval_config_version": "3",
+      "eval_config_sha256": "1a4a906396700975cf66783b777bebeabb12068dcebbfd8556ad348466e8a9eb",
       "policy_version": "1.0.0",
       "schema_version": "1.0.0"
     },

@@ -27,11 +27,14 @@ Use the model and dataset names that will appear in the release manifest. If a b
 - One tool call per reply, at most 8 per case, one retry per failed tool, and time limits per tool, model call and case. The limits are in `config.json`; the time limits are starting guesses until measured on the Mac.
 - Tool results must match the contract, or the model is told the tool is unavailable.
 - A recommendation must match the contract, cite only evidence returned in this review, and, to approve or decline, be possible under the policy given that evidence. Otherwise the service asks the model once more, saying only that the check failed. If the second answer fails too, it withholds it and sets `needs_human_review`.
+- Every usable tool result gets `record_facts` added: the facts that code can work out from the records returned so far. The model does no date or amount arithmetic. It chooses the tools, reads the notes, applies the policy and explains.
+- The model starts each recommendation with `note_facts`: what it read in the notes. The service takes them off, so the recommendation keeps the contract's format, and saves them in `reviews.jsonl`.
+- Before an approve or decline is released, the model reads each staff note about this payment again, alone and in a new conversation. It must quote the identity check, and the quote must be in the note. If the decision does not follow from this second reading, it is treated as a failed check. `reread_notes` in `config.json` turns this off.
 
-Batch results keep what the model said even when the service would withhold it, so its mistakes are counted. `reviews.jsonl` lists the reasons, and the first answer when a second look replaced it, so both can be scored. `second_look` in `config.json` turns this off.
+Batch results keep what the model said even when the service would withhold it, so its mistakes are counted. `reviews.jsonl` lists the reasons, and the first answer when a second look replaced it, so both can be scored. With `--all-notes`, it also asks the separate note question about every staff note about the payment and saves the answers, which shows how often that question finds a misreading and how often it repeats one. `second_look` in `config.json` turns this off.
 
 ## Limits
-- The code cannot read note text. If a staff note about this payment exists, it accepts the model's word on what the note says. Whether the model resists misleading notes has to be measured with the real model.
+- The code cannot read note text. It checks the model's two readings against each other and the quote against the note, but the same model does both readings. Whether the model resists misleading notes has to be measured with the real model.
 - There is no sign-in. The service listens on this machine only.
 - It handles one review at a time and answers 503 when busy.
 - `explanation` is model-written text. Show it as plain text.

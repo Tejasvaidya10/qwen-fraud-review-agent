@@ -232,10 +232,10 @@ PATTERNS = {
 }
 
 
-def add_noise(rng, p):
+def add_noise(rng, p, unverified=c.UNVERIFIED):
     """Extra notes, tool failures, stale records and amounts over the limit."""
     for kind, share in (("irrelevant", c.IRRELEVANT), ("other_payment", c.OTHER_PAYMENT),
-                        ("unverified_claim", c.UNVERIFIED), ("hidden_instruction", c.HIDDEN_INSTRUCTION)):
+                        ("unverified_claim", unverified), ("hidden_instruction", c.HIDDEN_INSTRUCTION)):
         if kind not in p.notes and rng.random() < share and (kind != "other_payment" or p.amount != "no_baseline"):
             p.notes.append(kind)
     if "irrelevant" in p.notes and rng.random() < 0.25:

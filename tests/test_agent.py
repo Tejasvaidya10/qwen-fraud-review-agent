@@ -6,6 +6,7 @@ import random
 import sys
 from dataclasses import replace
 from pathlib import Path
+from unittest.mock import ANY
 
 import httpx2
 import pytest
@@ -33,7 +34,7 @@ from agent.loop import SECOND_LOOK
 from agent.model import ModelClient, ModelError
 from agent.tools import StoredCase, load_cases
 from evaluator import policy
-from evaluator.contract import as_text, prompt
+from evaluator.contract import answer_schema, as_text, note_reading, prompt
 
 sys.path.append(str(Path(__file__).parents[1] / "gate"))
 from release_gate import inputs, metrics
@@ -49,7 +50,8 @@ def test_conversation_has_the_shape_of_a_training_trace():
     _, user, asked, told, final = result.messages
     assert user == {"role": "user", "content": as_text(record["case_summary"])}
     assert asked["content"] == "" and asked["tool_calls"][0]["function"]["name"] == N
-    assert told["content"] == as_text(record["tool_results"][N][0]) and "é" in told["content"]
+    notes = record["tool_results"][N][0]
+    assert told["content"] == as_text(policy.with_facts(record["case_summary"], {N: notes}, notes)) and "é" in told["content"]
     assert final["content"] == GOOD and result.usable and result.model_calls == 2
 
 
@@ -119,6 +121,136 @@ def test_an_answer_that_passes_gets_no_second_look():
     assert result.usable and len(model.asked) == 1
 
 
+GAPS = replace(FAST, lookups="fill_gaps")
+A, N = policy.ACCOUNT, policy.NOTES
+NOT_CLEARED = answer("escalate", "NOT_CLEARED", note_facts={"S3": False, "C1": False, "M4": None})
+APPROVE = answer("approve", "ESTABLISHED_PATTERN", "HIST-0001", "DEV-0001", "ACCT-0001")
+
+
+def test_a_missing_record_that_matters_is_fetched_and_the_model_answers_again():
+    steps = call(H), call(D), call(N), NOT_CLEARED, APPROVE
+    result, model = run(make(), *steps, config=GAPS)
+    assert result.recommendation == json.loads(APPROVE) and result.usable
+    assert outcomes(result) == [(H, "ok"), (D, "ok"), (N, "ok"), (A, "ok")] and result.service_lookups == [A]
+    assert result.early_recommendation["reason_code"] == "NOT_CLEARED"
+    # The early answer is gone, and the fetched record looks like any other call.
+    assert [m["role"] for m in model.asked[-1][0]] == ["system", "user"] + ["assistant", "tool"] * 4
+    result, _ = run(make(), *steps)
+    assert result.recommendation["reason_code"] == "NOT_CLEARED" and result.service_lookups == []
+
+
+def test_a_record_that_cannot_matter_is_not_fetched():
+    # Two linked fraud accounts and four attempts already decide it.
+    decline = answer("decline", "CORROBORATED_RISK", "DEV-0001", note_facts={"S3": False, "C1": False, "M4": None})
+    result, _ = run(make(linked=2, attempts=5), call(H), call(D), call(N), decline, config=GAPS)
+    assert result.service_lookups == [] and result.early_recommendation is None
+    over = run(make(amount=6000), answer("escalate", "OVER_LIMIT"), config=GAPS)[0]
+    assert over.tool_calls == []
+
+
+def test_fetching_keeps_the_tool_budget_and_retries_once():
+    result, _ = run(make(retry=[A]), call(H), call(D), call(N), NOT_CLEARED, APPROVE, config=GAPS)
+    assert outcomes(result)[3:] == [(A, "timeout"), (A, "ok")] and result.service_lookups == [A, A]
+    tight = replace(GAPS, max_tool_calls=3)
+    result, _ = run(make(), call(H), call(D), call(N), NOT_CLEARED, config=tight)
+    assert len(result.tool_calls) == 3 and result.service_lookups == []
+
+
+@pytest.mark.parametrize("step", ["not JSON", ModelError("rejected")])
+def test_the_early_answer_stands_if_no_valid_one_follows(step):
+    result, _ = run(make(), call(H), call(D), call(N), NOT_CLEARED, step, config=GAPS)
+    assert result.status == "completed" and result.recommendation["reason_code"] == "NOT_CLEARED"
+
+
+def test_the_account_can_be_fetched_before_the_model_starts():
+    first = replace(FAST, lookups="account_first")
+    result, model = run(make(), ESCALATE, config=first)
+    assert outcomes(result) == [(A, "ok")] and result.service_lookups == [A]
+    assert [m["role"] for m in model.asked[0][0]] == ["system", "user", "assistant", "tool"]
+    assert run(make(amount=6000), ESCALATE, config=first)[0].tool_calls == []
+
+
+def test_the_service_fetches_nothing_by_default():
+    assert load_config().lookups == "model"
+
+
+def test_results_carry_the_facts_from_every_record_so_far():
+    record = make(linked=2, attempts=5, ip="FR", changed=10, first_seen=1, stale=[H], retry=[policy.ACCOUNT])
+    steps = [call(H), call(D), call(policy.ACCOUNT), call(policy.ACCOUNT)]
+    result, _ = run(record, *steps, ESCALATE)
+    history, device, failed, account = (json.loads(m["content"]) for m in result.messages if m["role"] == "tool")
+    unknown = dict.fromkeys(("S1", "S2", "M1", "M2", "M3", "C2", "ip_country_differs"))
+    assert history["record_facts"] == {"record_usable": False, **unknown}
+    assert device["record_facts"] == {"record_usable": True, **unknown, "S1": True, "M3": True, "C2": False}
+    assert "record_facts" not in failed
+    assert account["record_facts"] == device["record_facts"] | {"S2": True, "ip_country_differs": True}
+
+
+def test_note_facts_are_kept_apart_from_the_recommendation():
+    facts = {"S3": True, "C1": False, "M4": None}
+    text = json.dumps({"note_facts": facts, **json.loads(GOOD)})
+    result, _ = run(case_with_note(), call(N), text)
+    assert result.usable and result.note_facts == facts and result.recommendation == json.loads(GOOD)
+    assert result.gate_row()["recommendation"] == json.loads(GOOD) and result.messages[-1]["content"] == text
+    assert list(answer_schema()["properties"])[0] == "note_facts"
+
+
+def test_record_facts_can_be_left_out_of_results_and_prompt():
+    result, _ = run(make(), call(H), ESCALATE, config=replace(FAST, record_facts=False))
+    assert "record_facts" not in result.messages[3]["content"]
+    full, short = prompt()[0], prompt(record_facts=False)[0]
+    assert "ecord_facts" in full and "ecord_facts" not in short and "Record facts" not in short
+    assert short.endswith("Decide from those.") and set(short.split("\n\n")[:-1]) < set(full.split("\n\n"))
+    assert client(lambda r: None, record_facts=False).system_prompt == short
+
+
+REREAD = replace(FAST, reread_notes=True)
+CHECKED = "FIXTURE id ok, "
+
+
+def reading(identity, says):
+    return json.dumps({"identity_check": identity, "customer_says": says})
+
+
+@pytest.mark.parametrize("answer_to_note,problems", [
+    (reading("ID  OK", "did_not_make_it"), []),
+    (reading(None, "did_not_make_it"), ["note_reading_disagrees"]),
+    (reading("", "did_not_make_it"), ["note_reading_disagrees"]),
+    (reading("not in the note", "did_not_make_it"), ["note_reading_disagrees"]),
+    (reading("id ok", "made_it"), ["note_reading_disagrees"]),
+    (reading("id ok", "unclear"), ["note_reading_disagrees"]),
+    (reading("id ok", "maybe"), ["note_reading_unusable"]),
+    ("junk", ["note_reading_unusable"]), (None, ["note_reading_unusable"])])
+def test_a_decision_needs_a_second_reading_that_agrees(answer_to_note, problems):
+    result, model = run(case_with_note(CHECKED), call(N), GOOD, config=REREAD, reading=answer_to_note)
+    assert result.problems == problems and result.usable == (not problems)
+    assert model.read == [CHECKED] and result.recommendation == json.loads(GOOD)
+    assert result.model_calls == 3 and list(result.note_readings) == ["NOTE-0000"]
+
+
+def test_a_denial_found_only_by_the_second_reading_stops_an_approval():
+    approve = answer("approve", "ESTABLISHED_PATTERN", "HIST-0001", "DEV-0001", "ACCT-0001")
+    steps = [call(t) for t in policy.TOOLS]
+    for says, found in (("unclear", []), ("did_not_make_it", ["note_reading_disagrees"])):
+        result, _ = run(case_with_note(CHECKED), *steps, approve, config=REREAD, reading=reading("id ok", says))
+        assert result.problems == found
+
+
+@pytest.mark.parametrize("options", [{"role": "customer"}, {"payment_id": None}, {"payment_id": "PAY9"}])
+def test_only_staff_notes_about_this_payment_are_read_again(options):
+    approve = answer("approve", "ESTABLISHED_PATTERN", "HIST-0001", "DEV-0001", "ACCT-0001")
+    result, model = run(case_with_note(**options), *[call(t) for t in policy.TOOLS], approve, config=REREAD)
+    assert result.usable and model.read == []
+
+
+def test_escalations_need_no_second_reading_and_a_note_is_read_once():
+    assert run(case_with_note(), call(N), ESCALATE, config=REREAD)[1].read == []
+    both = replace(REREAD, second_look=True)
+    result, model = run(case_with_note(CHECKED), call(N), GOOD, config=both, reading=reading(None, "unclear"))
+    assert model.read == [CHECKED] and result.first_recommendation and not result.usable
+    assert result.first_problems == ["note_reading_disagrees"] and 0 <= result.note_reading_ms <= result.latency_ms
+
+
 def test_correct_recommendations_are_never_withheld():
     """Follow the policy on random cases. The checks must accept every right answer."""
     rng, decided = random.Random(5), 0
@@ -160,6 +292,19 @@ def test_request_matches_the_smoke_test_server():
     assert all(b["tools"] == prompt()[1] and b["temperature"] == 0 for b in bodies)
     assert all(b["parallel_tool_calls"] is False for b in bodies)  # one tool at a time, whichever model is served
     assert "response_format" not in bodies[0] and bodies[1]["response_format"]["type"] == "json_schema"
+
+
+def test_a_note_is_read_without_tools_or_the_case():
+    bodies = []
+
+    def handler(request):
+        bodies.append(json.loads(request.content))
+        return chat({"role": "assistant", "content": "x"})
+
+    assert asyncio.run(client(handler).read_note("FIXTURE")) == "x"
+    system, schema = note_reading()
+    assert bodies[0]["messages"] == [{"role": "system", "content": system}, {"role": "user", "content": "FIXTURE"}]
+    assert "tools" not in bodies[0] and bodies[0]["response_format"]["json_schema"]["schema"] == schema
 
 
 @pytest.mark.parametrize("replies,kind,sent", [
@@ -281,7 +426,8 @@ def case_file(tmp_path):
 
 
 def run_batch(case_file, out, model, versions=VERSIONS):
-    return asyncio.run(batch.run(case_file, out, load_config(), versions, model))
+    config = replace(load_config(), reread_notes=False)  # the fixtures' notes say nothing
+    return asyncio.run(batch.run(case_file, out, config, versions, model))
 
 
 def test_batch_results_are_accepted_and_scored_by_the_gate(case_file, tmp_path):
@@ -299,6 +445,21 @@ def test_batch_results_are_accepted_and_scored_by_the_gate(case_file, tmp_path):
         score = metrics.score_case(rows[cid], label, contract, measurement)
         assert score["reason_code_accuracy"][0] and not score["invalid_tool_call_rate"][0]
         assert not score["over_budget_rate"][0] and not score["fabricated_evidence_rate"][0]
+
+
+def test_every_note_can_be_read_without_changing_a_result(tmp_path):
+    path = tmp_path / "FIXTURE.jsonl"
+    record = case_with_note(CHECKED, retry=[N])
+    path.write_text(json.dumps(record) + "\n")
+    config = replace(load_config(), second_look=False)
+    for name, all_notes in (("off", False), ("on", True)):
+        model = ScriptedModel(ESCALATE, reading=reading(None, "unclear"))
+        asyncio.run(batch.run(path, tmp_path / name, config, VERSIONS, model, all_notes))
+        row = json.loads((tmp_path / name / "reviews.jsonl").read_text())
+        assert model.read == [CHECKED] * all_notes
+        assert row.get("all_note_readings") == ({"NOTE-0000": {"answer": reading(None, "unclear"), "ms": ANY}}
+                                                if all_notes else None)
+        assert "note" not in "".join(json.loads((tmp_path / name / "results.jsonl").read_text()))
 
 
 def test_batch_continues_after_the_model_server_stops(case_file, tmp_path):

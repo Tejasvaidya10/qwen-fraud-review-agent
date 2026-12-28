@@ -74,23 +74,23 @@ python mac_check.py models/smoke-1/reference.jsonl models/smoke-1/contract.json
 ```
 
 ### The validation run
-With the main run's files and `validation.jsonl` in Downloads, this does every step above, then reviews the 150 validation cases with the fine-tuned model and the prompted one:
+With the main run's files and `validation.jsonl` in Downloads, this does every step above, then reviews the 200 validation cases with the fine-tuned model and the prompted one:
 
 ```bash
 bash smoke_test/run_validation.sh main-1
 ```
 
-It needs about 25 GB of free disk space after the download, and an internet connection for the base model. If it stops, run it again: it continues from the last finished case. The results go in `runs/validation-main-1/`, and a zip of them in Downloads.
+It needs about 25 GB of free disk space after the download, and an internet connection for the base model. Put `TUNED_ONLY=1` in front to skip the plain model. Put `WITHOUT_FACTS=1` in front to also run the plain model without the facts that code works out. Put `LOOKUPS="fill_gaps account_first"` in front, and a label at the end, to test both models with the service fetching records they did not ask for. That is a diagnostic: the service leaves the choice of tools to the model. The run saves its Git commit, the hash of each model, package versions, the settings and the hashes of the prompt and cases, and stops if one of them changes on the way. If it stops, run it again: it continues from the last finished case. The results go in `runs/validation-main-1/`, and a zip of them in Downloads.
 
 ### The final test
-Run this once, after the limits in `gate/config.json` are final and merged. Put `holdout.jsonl` and `challenge.jsonl` in Downloads, then:
+Run this once, after the limits in `gate/config.json` are final and merged. Put `holdout.jsonl`, `challenge.jsonl` and `supplementary.jsonl` in Downloads, then:
 
 ```bash
 git pull
 bash smoke_test/run_final_test.sh main-2
 ```
 
-It reviews the holdout and the challenge cases with both models, 460 reviews in all, about 2.5 hours. It refuses to start if the limits are not final, project files were changed, or the model has not been through `run_validation.sh`. If it stops, run it again: finished cases are kept and never repeated, and it checks that the code and models are still the same. The results go in `runs/final-main-2/`, and a zip of them in Downloads. `gate/README.md` says how to turn them into a release.
+It reviews the holdout, the challenge cases and 15 supplementary behavior cases with both models, 490 reviews in all, about 4 hours. The supplementary cases are reported and not gated. It refuses to start if the limits are not final, project files were changed, or the model has not been through `run_validation.sh`. A holdout is used once: set `HOLDOUT_SHA` in the script when a new one is frozen. If it stops, run it again: finished cases are kept and never repeated, and it checks that the code and models are still the same. The results go in `runs/final-main-2/`, and a zip of them in Downloads. `gate/README.md` says how to turn them into a release.
 
 ### The prompted model
 The comparison also needs the base model, converted and served the same way. Use the exact version the run was trained from, which is `model_commit` in its `manifest.json`:

@@ -36,7 +36,10 @@ SCHEMAS = {
     },
 }
 
-PROMPT_TEXT = {"tool_descriptions": {"get_stock": "Units on the shelf."}}
+PROMPT_TEXT = {
+    "tool_descriptions": {"get_stock": "Units on the shelf."},
+    "note_facts": {"type": "object", "properties": {"seen": {"type": "boolean"}}, "required": ["seen"]},
+}
 
 
 def trace(number):
@@ -50,6 +53,7 @@ def trace(number):
         "decision": "order" if low else "wait",
         "explanation": f"{count} left",
         "evidence_ids": [result["evidence_id"]],
+        "note_facts": {"seen": True},
     }
     return {
         "case_id": f"toy-{number}",

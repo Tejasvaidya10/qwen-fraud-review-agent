@@ -96,6 +96,26 @@ def derive_facts(summary: dict, results: dict, note_meanings: dict) -> dict:
     return f
 
 
+def record_facts(summary: dict, results: dict) -> dict:
+    """The facts that need no note to be read. M4 also needs one, so only the country is compared."""
+    facts = derive_facts(summary, results, {})
+    paid = when(summary["authorized_at"])
+    device, account = usable(results.get(DEVICE), paid), usable(results.get(ACCOUNT), paid)
+    differs = device["ip_country"] != account["account_country"] if device and account else None
+    return {k: facts[k] for k in ("S1", "S2", "M1", "M2", "M3", "C2")} | {"ip_country_differs": differs}
+
+
+def with_facts(summary: dict, results: dict, response: dict) -> dict:
+    """A tool response as the model sees it: the record, then what all usable records so far show.
+
+    `results` maps a tool name to its latest response, this one included.
+    """
+    if "error" in response:
+        return response
+    current = usable(response, when(summary["authorized_at"])) is not None
+    return {**response, "record_facts": {"record_usable": current, **record_facts(summary, results)}}
+
+
 def _rule(f: dict):
     strong, support = (f["S1"], f["S2"], f["S3"]), (f["M1"], f["M2"], f["M3"], f["M4"])
     if f["S3"] and f["C1"] is False:

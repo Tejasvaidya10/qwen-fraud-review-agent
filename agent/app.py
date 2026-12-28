@@ -6,6 +6,7 @@
 import argparse
 import asyncio
 from contextlib import asynccontextmanager
+from dataclasses import replace
 from typing import Annotated
 
 from fastapi import FastAPI, HTTPException
@@ -84,8 +85,13 @@ def add_model_options(parser):
 
 def setup(args):
     config = load_config()
+    if getattr(args, "without_record_facts", False):
+        config = replace(config, version=f"{config.version}-without-record-facts", record_facts=False)
+    if (lookups := getattr(args, "lookups", config.lookups)) != config.lookups:
+        config = replace(config, version=f"{config.version}-{lookups}", lookups=lookups)
     versions = Versions(args.model_version, args.dataset_version, config.policy_version)
-    model = ModelClient(args.server, timeout_s=config.model_timeout_s, max_tokens=config.max_reply_tokens)
+    model = ModelClient(args.server, timeout_s=config.model_timeout_s, max_tokens=config.max_reply_tokens,
+                        record_facts=config.record_facts)
     return config, versions, model
 
 

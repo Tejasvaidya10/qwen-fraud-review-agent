@@ -75,22 +75,22 @@ runtime.unassign()  # stops using units"""
 
 TRAIN_INTRO = """# Fraud review agent: main training run
 
-Trains a new adapter from the base model on 2,400 training cases (the first run's 600 and 1,800 more), merges it, saves reference outputs for the Mac, and checks how the model opens 40 validation cases. It should take about 7 hours and 9 to 10 compute units on a T4.
+Trains a new adapter from the base model on 2,100 training cases and 437 short questions about single notes, merges it, saves reference outputs for the Mac, and checks how the model opens 40 validation cases. It should take about 8 hours and 10 to 11 compute units on a T4.
 
 **Before you start**
-1. In Google Drive, open `fraud-agent/main-data`, where `validation.jsonl` already is, and add `traces-main-2.jsonl`. Never upload `holdout.jsonl`.
+1. In Google Drive, open `fraud-agent/main-data` and add `traces-main-3.jsonl` and `validation-main-3.jsonl`. Never upload `holdout.jsonl`.
 2. Choose **Runtime > Change runtime type > T4 GPU**.
 3. Open **Runtime > View resources** and enter the compute-unit balance in the settings cell.
 4. Choose **Runtime > Run all**, allow access to Drive, and wait until training shows a progress bar.
 
-**It disconnects by itself when it finishes or fails**, so it does not use units while idle. If it fails, the reason is in `runs/main-2/error.txt`.
+**It disconnects by itself when it finishes or fails**, so it does not use units while idle. If it fails, the reason is in `runs/main-3/error.txt`.
 
 **If Colab disconnects early**, open the notebook again and choose **Run all**. Training continues from the last checkpoint, at most about 15 minutes back. Keep the settings the same."""
 
 TRAIN_SETTINGS = """#@title Settings
 MODEL_ID = "Qwen/Qwen3-4B-Instruct-2507"  #@param {type:"string"}
-MODEL_REVISION = "cdbee75f17c01a7cc42f958dc650907174af0554"  # the same base as main-1 and the plain model
-RUN_NAME = "main-2"  #@param {type:"string"}
+MODEL_REVISION = "cdbee75f17c01a7cc42f958dc650907174af0554"  # the same base as the earlier runs and the plain model
+RUN_NAME = "main-3"  #@param {type:"string"}
 EPOCHS = 2  #@param {type:"number"}
 UNITS_BEFORE = None  #@param {type:"raw"}
 WORK_DIR = "/content/drive/MyDrive/fraud-agent"
@@ -118,11 +118,11 @@ settings = Settings(
     work_dir=WORK_DIR,
     run_name=RUN_NAME,
     epochs=EPOCHS,
-    data_file="main-data/traces-main-2.jsonl",
-    validation_file="main-data/validation.jsonl",
+    data_file="main-data/traces-main-3.jsonl",
+    validation_file="main-data/validation-main-3.jsonl",
     schema_file="/content/contract/tool_schemas.json",
     prompt_file="/content/contract/prompt_text.json",
-    expected_train=2400,
+    expected_train=2537,
     save_steps=40,
 )
 start_units(settings, UNITS_BEFORE)

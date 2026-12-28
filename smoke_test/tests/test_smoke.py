@@ -38,7 +38,7 @@ def test_load_fixes_layout_but_not_content(tmp_path, contract):
     assert (len(train), len(held_out)) == (9, 3)
     final = train[0]["messages"][-1]["content"]
     assert " " not in final.replace("0 left", "")
-    assert list(json.loads(final)) == list(toy.SCHEMAS["recommendation"]["properties"])
+    assert list(json.loads(final)) == ["note_facts", *toy.SCHEMAS["recommendation"]["properties"]]
     assert json.loads(final) == json.loads(toy.trace(0)["messages"][-1]["content"])
     call = train[0]["messages"][2]["tool_calls"][0]["function"]
     assert call == {"name": "get_stock", "arguments": {"item": "bolts"}}
@@ -287,7 +287,7 @@ def add_stand_ins(folder):
     for name in ("agent", "contract", "evaluator"):
         shutil.copytree(HERE.parent.parent / name, folder / name)
     convert = "import pathlib, sys\np = pathlib.Path(sys.argv[2])\np.mkdir()\n"
-    (scripts / "mac_convert.py").write_text(convert + "(p / 'conversion.json').write_text('{}')")
+    (scripts / "mac_convert.py").write_text(convert + "[(p / f).write_text('{}') for f in ('conversion.json', 'config.json', 'chat_template.jinja', 'model.safetensors')]")
     (scripts / "mac_check.py").write_text("print('PASSED')")
     (scripts / "fake_server.py").write_text(FAKE_SERVER)
     (scripts / "mac_serve.sh").write_text(f'#!/bin/bash\nexec "{sys.executable}" fake_server.py "$1"\n')
@@ -304,7 +304,8 @@ def add_stand_ins(folder):
 def toy_cases(path, prefix, count):
     summary = {name: "toy" for name in ("payment_id", "account_id", "device_id", "shipping_address_id")}
     summary |= {"amount_usd": 9000, "authorized_at": "2026-01-01T00:00:00Z"}
-    cases = [{"case_summary": {"case_id": f"{prefix}-{i}"} | summary, "tool_results": {}} for i in range(count)]
+    notes = {"get_case_notes": [{"as_of": "2026-01-01T00:00:00Z", "notes": []}]}
+    cases = [{"case_summary": {"case_id": f"{prefix}-{i}"} | summary, "tool_results": notes} for i in range(count)]
     path.write_text("".join(json.dumps(c) + "\n" for c in cases))
     return traces.sha256_file(path)
 
@@ -320,7 +321,7 @@ def test_validation_continues_after_the_server_dies(tmp_path):
     fake_mac(tmp_path, "main-1")
     add_stand_ins(tmp_path)
     cases_sha = toy_cases(tmp_path / "downloads" / "validation (1).jsonl", "toy", 4)
-    env = {"PORT": free_port(), "POLL": "1", "CASES_SHA": cases_sha}
+    env = {"PORT": free_port(), "POLL": "1", "CASES_SHA": cases_sha, "WITHOUT_FACTS": "1"}
 
     output = run_script(tmp_path, "run_validation.sh", DIE_AT="3", **env)
     results = tmp_path / "runs" / "validation-main-1"
@@ -330,13 +331,30 @@ def test_validation_continues_after_the_server_dies(tmp_path):
     output = run_script(tmp_path, "run_validation.sh", DIE_AT="0", **env)
     assert "already converted and checked" in output
     assert "DONE" in output
-    for name, folder in (("tuned", "main-1-8bit"), ("prompted", "base-8bit")):
+    for name, folder in (("tuned", "main-1-8bit"), ("prompted", "base-8bit"), ("prompted-without-facts", "base-8bit")):
         rows = [json.loads(r) for r in (results / name / "results.jsonl").read_text().splitlines()]
         assert [r["service"]["case_id"] for r in rows] == [f"toy-{i}" for i in range(4)]
         assert {r["service"]["model_version"] for r in rows} == {folder}
         assert json.loads((results / name / "run.json").read_text())["served_model"] == f"models/{folder}"
     with zipfile.ZipFile(tmp_path / "downloads" / "validation-main-1-results.zip") as z:
-        assert "validation-main-1/prompted/results.jsonl" in z.namelist()
+        assert {f"validation-main-1/{f}" for f in ("prompted/results.jsonl", "models.json", "code_commit")} <= set(z.namelist())
+    versions = [json.loads((results / f / "run.json").read_text())["config"]["used"]["record_facts"]
+                for f in ("prompted", "prompted-without-facts")]
+    assert versions == [True, False]
+
+
+def test_validation_can_let_the_service_fetch_records(tmp_path):
+    fake_mac(tmp_path, "main-1")
+    add_stand_ins(tmp_path)
+    cases_sha = toy_cases(tmp_path / "downloads" / "validation.jsonl", "toy", 2)
+    env = {"PORT": free_port(), "POLL": "1", "CASES_SHA": cases_sha, "LOOKUPS": "fill_gaps account_first"}
+    output = run_script(tmp_path, "run_validation.sh", "main-1", "lookups", DIE_AT="0", **env)
+    assert "DONE" in output, output
+    for model in ("tuned", "prompted"):
+        for way in ("fill_gaps", "account_first"):
+            run = tmp_path / "runs" / "validation-main-1-lookups" / f"{model}-{way}" / "run.json"
+            assert json.loads(run.read_text())["config"]["used"]["lookups"] == way
+    assert (tmp_path / "downloads" / "validation-main-1-lookups-results.zip").exists()
 
 
 def test_final_test_runs_only_when_frozen_and_never_repeats_a_case(tmp_path):
@@ -362,7 +380,8 @@ def test_final_test_runs_only_when_frozen_and_never_repeats_a_case(tmp_path):
     commit()
     downloads = tmp_path / "downloads"
     env = {"PORT": free_port(), "POLL": "1", "HOLDOUT_SHA": toy_cases(downloads / "holdout.jsonl", "toy-h", 3),
-           "CHALLENGE_SHA": toy_cases(downloads / "challenge.jsonl", "toy-c", 2)}
+           "CHALLENGE_SHA": toy_cases(downloads / "challenge.jsonl", "toy-c", 2),
+           "SUPPLEMENTARY_SHA": toy_cases(downloads / "supplementary.jsonl", "toy-s", 1)}
 
     def run(die_at="0"):
         return run_script(tmp_path, "run_final_test.sh", "main-2", DIE_AT=die_at, **env)
@@ -394,6 +413,7 @@ def test_final_test_runs_only_when_frozen_and_never_repeats_a_case(tmp_path):
     for folder, prefix, count, model in (
         ("tuned-holdout", "toy-h", 3, "main-2-8bit"), ("tuned-challenge", "toy-c", 2, "main-2-8bit"),
         ("prompted-holdout", "toy-h", 3, "base-8bit"), ("prompted-challenge", "toy-c", 2, "base-8bit"),
+        ("tuned-supplementary", "toy-s", 1, "main-2-8bit"), ("prompted-supplementary", "toy-s", 1, "base-8bit"),
     ):
         rows = [json.loads(r) for r in (results / folder / "results.jsonl").read_text().splitlines()]
         assert [r["service"]["case_id"] for r in rows] == [f"{prefix}-{i}" for i in range(count)]
@@ -406,3 +426,31 @@ def test_notebook_is_up_to_date():
     assert build_notebook.NOTEBOOK.read_text(encoding="utf-8") == build_notebook.build()
     training = build_notebook.TRAINING_NOTEBOOK.read_text(encoding="utf-8")
     assert training == build_notebook.build_training()
+
+
+def sent_back(number):
+    """A toy trace whose first answer came too early and was sent back."""
+    record = toy.trace(number)
+    opening, (call, reply, final) = record["messages"][:-3], record["messages"][-3:]
+    early = {**final, "train": False}
+    return {**record, "second_look": "missing", "messages": [
+        *opening, early, {"role": "user", "content": "Check again."}, call, reply, final]}
+
+
+def test_an_answer_that_was_sent_back_is_seen_but_not_learned(tmp_path, contract):
+    records = [toy.trace(0), sent_back(0), toy.trace(1)]
+    train, _ = traces.load_traces(write_traces(tmp_path, records), *contract, eval_count=1)
+    assert [r["id"] for r in train] == ["toy-0", "toy-0/second-look"]
+    messages = train[1]["messages"]
+    assert messages[2]["content"] == messages[-1]["content"], "both answers are in schema order"
+    item = traces.encode_trace(CharTokenizer(), messages, contract[0])
+    labelled = "".join(chr(t) for t in item["labels"] if t != -100)
+    assert labelled == f'{json.dumps(messages[4]["tool_calls"])}\x03{messages[6]["content"]}""\x03'
+
+
+@pytest.mark.parametrize("position, value, error", [(2, None, "must be marked"), (-1, False, "one to learn from")])
+def test_second_look_marks_are_checked(tmp_path, contract, position, value, error):
+    record = sent_back(0)
+    record["messages"][position] = {**record["messages"][position], "train": value}
+    with pytest.raises(traces.TraceError, match=error):
+        traces.load_traces(write_traces(tmp_path, [record, toy.trace(1)]), *contract, eval_count=1)

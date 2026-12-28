@@ -36,7 +36,8 @@ def load_contract(schema_file, prompt_file):
     The tool descriptions are kept with the prompt text, so add them here.
     """
     schemas = json.loads(Path(schema_file).read_text(encoding="utf-8"))
-    descriptions = json.loads(Path(prompt_file).read_text(encoding="utf-8"))["tool_descriptions"]
+    text = json.loads(Path(prompt_file).read_text(encoding="utf-8"))
+    descriptions = text["tool_descriptions"]
     tools = []
     for tool in schemas["tools"]:
         name = tool["function"]["name"]
@@ -46,7 +47,20 @@ def load_contract(schema_file, prompt_file):
             "parameters": tool["function"]["parameters"],
         }
         tools.append({"type": "function", "function": function})
-    return tools, schemas["recommendation"]
+    # The model writes note_facts before the contract's own fields.
+    recommendation = schemas["recommendation"]
+    schema = {
+        **recommendation,
+        "properties": {"note_facts": text["note_facts"], **recommendation["properties"]},
+        "required": ["note_facts", *recommendation["required"]],
+    }
+    return tools, schema
+
+
+def load_note_reading(prompt_file):
+    """Return (system prompt, answer schema) of the separate question about one note."""
+    reading = json.loads(Path(prompt_file).read_text(encoding="utf-8"))["note_reading"]
+    return reading["system_prompt"], reading["schema"]
 
 
 def in_schema_order(value, schema):
@@ -92,6 +106,10 @@ def _normalize_message(message, tool_names):
         raise TraceError(f"{role} message needs text content")
 
     result = {"role": role, "content": content}
+    if message.get("train") is False:
+        if role != "assistant":
+            raise TraceError("only assistant messages can be marked train: false")
+        result["train"] = False
     calls = message.get("tool_calls")
     if calls:
         if role != "assistant":
@@ -130,19 +148,44 @@ def normalize_trace(record, tools, schema):
             raise TraceError("a tool call must be followed by its result")
         if before["role"] == after["role"] == "assistant":
             raise TraceError("two assistant messages in a row")
+        if after["role"] == "user" and before["role"] != "system" and before.get("train") is not False:
+            raise TraceError("an answer that is sent back must be marked train: false")
     last = messages[-1]
     if last["role"] != "assistant" or last.get("tool_calls"):
         raise TraceError("must end with the recommendation, not a tool call")
+    if last.get("train") is False:
+        raise TraceError("the last message must be one to learn from")
 
-    value, error = check_recommendation(last["content"], schema)
-    if error:
-        raise TraceError(f"final message {error}")
-    last["content"] = compact(in_schema_order(value, schema))
+    # The last answer, and any earlier one that the service sent back.
+    for message in messages:
+        if message["role"] == "assistant" and not message.get("tool_calls"):
+            value, error = check_recommendation(message["content"], schema)
+            if error:
+                raise TraceError(f"{'final message' if message is last else 'earlier answer'} {error}")
+            message["content"] = compact(in_schema_order(value, schema))
     return messages
 
 
-def load_traces(path, tools, schema, eval_count=5):
-    """Return (training, held-out) lists of {"id", "messages"}.
+def normalize_reading(record, reading):
+    """Check one question about a note, and return its messages as the service sends them."""
+    system, schema = reading
+    messages = [_normalize_message(m, set()) for m in record["messages"]]
+    if [m["role"] for m in messages] != ["system", "user", "assistant"]:
+        raise TraceError("a note reading needs a system, a user and an assistant message")
+    if messages[0]["content"] != system:
+        raise TraceError("the note reading uses a different system prompt from the contract")
+    value, error = check_recommendation(messages[-1]["content"], schema)
+    if error:
+        raise TraceError(f"note reading {error}")
+    messages[-1]["content"] = compact(in_schema_order(value, schema))
+    return messages
+
+
+def load_traces(path, tools, schema, eval_count=5, reading=None):
+    """Return (training, held-out) lists of {"id", "messages", "tools"}.
+
+    Rows marked "task": "note_reading" hold a question about one note. They are
+    asked without tools, and need `reading` from load_note_reading.
 
     Rows marked "split": "eval" are held out. With no such rows, the last
     eval_count rows are held out instead.
@@ -154,11 +197,18 @@ def load_traces(path, tools, schema, eval_count=5):
                 continue
             try:
                 record = json.loads(line)
+                is_reading = record.get("task") == "note_reading"
+                if is_reading and reading is None:
+                    raise TraceError("note readings need the contract's note_reading entry")
                 rows.append(
                     {
-                        "id": str(record.get("case_id", f"line-{number}")),
+                        "id": str(record.get("case_id", f"line-{number}"))
+                        + ("/second-look" if "second_look" in record else "/again" if "again" in record else ""),
                         "split": record.get("split"),
-                        "messages": normalize_trace(record, tools, schema),
+                        "tools": None if is_reading else tools,
+                        "messages": normalize_reading(record, reading)
+                        if is_reading
+                        else normalize_trace(record, tools, schema),
                     }
                 )
             except (ValueError, AttributeError) as e:
@@ -181,9 +231,9 @@ def load_traces(path, tools, schema, eval_count=5):
 
 
 def assistant_steps(messages):
-    """Yield (index, kind) for each assistant message the model must produce."""
+    """Yield (index, kind) for each assistant message the model must learn to produce."""
     for i, message in enumerate(messages):
-        if message["role"] == "assistant":
+        if message["role"] == "assistant" and message.get("train") is not False:
             yield i, "tool_call" if message.get("tool_calls") else "recommendation"
 
 
@@ -286,7 +336,11 @@ if __name__ == "__main__":
     if len(sys.argv) != 4:
         sys.exit("usage: python traces.py traces.jsonl tool_schemas.json prompt_text.json")
     try:
-        train, held_out = load_traces(sys.argv[1], *load_contract(sys.argv[2], sys.argv[3]))
+        train, held_out = load_traces(
+            sys.argv[1],
+            *load_contract(sys.argv[2], sys.argv[3]),
+            reading=load_note_reading(sys.argv[3]),
+        )
     except TraceError as e:
         sys.exit(str(e))
     print(f"Format is fine: {len(train)} training and {len(held_out)} held-out traces.")

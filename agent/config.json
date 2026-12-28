@@ -1,11 +1,13 @@
 {
-  "version": "2",
+  "version": "3",
   "policy_version": "1.0.0",
-  "prompt_version": "1.1.0",
+  "prompt_version": "2.1.0",
   "max_tool_calls": 8,
   "max_reply_tokens": 512,
   "tool_timeout_s": 5,
   "model_timeout_s": 120,
   "case_timeout_s": 300,
-  "second_look": true
+  "second_look": true,
+  "record_facts": true,
+  "reread_notes": true
 }
