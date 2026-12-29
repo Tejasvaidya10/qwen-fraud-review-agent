@@ -1,15 +1,18 @@
 # Fraud review agent
 
-A small open-weight language model that investigates suspicious card payments with tools and recommends **approve**, **decline** or **escalate**, citing the evidence behind each decision. I am fine-tuning it on Google Colab, serving it on a MacBook Air, and putting a release gate in front of it that can block a worse model.
+A small open-weight language model that investigates suspicious card payments with tools and recommends **approve**, **decline** or **escalate**, citing the evidence behind each decision. It is fine-tuned on a single T4 GPU, served on a MacBook Air, and judged by a release gate whose limits were frozen before the final tests.
 
 The project asks two questions:
 
-1. Does fine-tuning improve a small model's investigations over a strong prompt?
+1. Does fine-tuning improve a small model's investigations over a prompt alone?
 2. Does a language model add anything over plain rules?
 
-If the simpler approach wins, that is the result I will report.
+**Answers so far, on 200 simulated test cases:**
 
-> **Status: in progress.** The code below runs and is tested. The dataset and the handwritten challenge cases are built. The main training run and the final comparison are not finished, so **there are no quality results yet**. Gaps are marked _pending_.
+1. **Yes.** The fine-tuned model chose the right action in 94.5% of cases. The same model with only the prompt managed 51.5%.
+2. **Only on cases that depend on a note.** There the fine-tuned model got 77 of 77 right and the rules 68. Over all cases there is no clear difference, because the rules are better where records settle the case.
+
+> **Status: no model is released.** The release gate blocked both models that reached a final test. The latest, `main-4`, passed 15 of 16 limits but declined too many genuine customers. The next version is being planned.
 >
 > All cases are simulated. Nothing here shows how a model would perform on real fraud.
 
@@ -49,7 +52,7 @@ flowchart TB
         text["Labeler and<br/>text templates"] --> gen["Case generator"]
         gen --> check["Separate evaluator<br/>checks labels, splits and shortcuts"]
     end
-    subgraph colab["Google Colab"]
+    subgraph colab["T4 GPU on Colab or Kaggle"]
         train["QLoRA fine-tuning<br/>of Qwen3-4B"] --> merge["Merge adapter<br/>into base model"]
     end
     subgraph mac["MacBook Air M4"]
@@ -74,45 +77,66 @@ flowchart TB
 | [`contract/`](contract) | System prompt, tool schemas and answer format, shared by every other part |
 | [`data_gen/`](data_gen) | Builds cases and training traces from one seed |
 | [`evaluator/`](evaluator) | Works out each label again, independently, and checks the data for leaks and shortcuts |
-| [`training/`](training) | Colab notebook for the main training run |
+| [`training/`](training) | Notebook and steps for the main training runs |
 | [`smoke_test/`](smoke_test) | Training code, a small trial run, model conversion and Mac serving |
 | [`agent/`](agent) | The review service and batch evaluation |
 | [`baseline/`](baseline) | The same policy as ordinary code, with no language model |
 | [`comparison/`](comparison) | Compares methods case by case and writes the final report with charts |
-| [`gate/`](gate) | The release gate: Python metrics and Open Policy Agent rules |
+| [`gate/`](gate) | The release gate: Python metrics, Open Policy Agent rules and the frozen limits |
 
 ## Design choices
 
 - **The model is not trusted.** Code decides which tools and which case it can reach, caps calls and time, and withholds a recommendation that cites evidence the tools never returned or that the evidence cannot support. The [security tests](tests/test_agent_security.py) assume the model has already been fooled.
+- **Code does the arithmetic.** Each tool result ends with the facts code can work out from the records, such as whether an amount is unusual. The model chooses the tools, reads the notes, applies the policy and explains.
+- **Doubtful answers are checked again.** If an answer fails a check, the model gets one second look without being told the right answer. Before an approve or decline is released, it also reads each staff note about the payment again, separately, and must quote it. An answer that still fails goes to a person.
 - **Labels are worked out twice.** The labeler and the evaluator are separate implementations of the policy, and a disagreement is reported as an error.
-- **Related cases stay together.** Linked accounts and paired cases never cross between training and evaluation, and one fraud pattern never appears in training.
+- **Related cases stay together.** Linked accounts and paired cases never cross between training and evaluation, and one fraud pattern is left out of training, although some training cases resemble it.
 - **The gate recomputes the quality metrics.** It works from per-case outputs, not from reported scores. Limits must be merged before the results they judge.
-- **The comparison is like for like.** The prompted and fine-tuned models will get the same prompt, tools, limits, 8-bit conversion and server.
+- **The comparison is like for like.** The prompted and fine-tuned models get the same prompt, tools, limits, 8-bit conversion and server.
 
 ## Results
 
-### Final comparison: _pending_
+### Final test of `main-4`
 
-To be run once on 200 held-out cases, with 95% confidence intervals. The 30 challenge cases, which are kept apart from training, will be reported separately.
+Run once, in December 2026, on 200 held-out cases: 107 fraud and 93 legitimate. The notes in them use wording that appears in no training case. Brackets give 95% intervals.
 
 | Metric | Rules | Prompted Qwen | Fine-tuned Qwen |
 |---|---|---|---|
-| Correct action under the policy | _pending_ | _pending_ | _pending_ |
-| Fraud approved | _pending_ | _pending_ | _pending_ |
-| Legitimate payments declined | _pending_ | _pending_ | _pending_ |
-| Escalated to a person | _pending_ | _pending_ | _pending_ |
-| Decisions citing made-up evidence | _pending_ | _pending_ | _pending_ |
-| Time per case on the Mac, p50 and p95 | _pending_ | _pending_ | _pending_ |
+| Right action under the policy | 95.5% (91.7 to 98.0) | 51.5% (44.4 to 58.3) | 94.5% (90.4 to 97.4) |
+| Right action, 77 cases that need a note | 88.3% | 71.4% | 100% |
+| Right action, 123 cases settled by records | 100% | 39.0% | 91.1% |
+| Fraud approved, of 107 | 6 | 12 | 1 |
+| Legitimate payments declined, of 93 | 1 | 34 | 6 |
+| Escalated to a person | 43.0% | 3.5% | 37.5% |
+| Decisions citing made-up evidence | 0 | 0 | 0 |
+| Time per case on the Mac, p50 and p95 | not comparable | 43.7 s, 63.0 s | 16.4 s, 20.3 s |
 
-The labels come from the same policy the rules follow, so rules should be right wherever the facts are in structured fields. The model can only beat them where the answer depends on reading a note.
+These are the models' own answers, after any second look. The service then withholds answers that fail its checks and sends them to a person:
 
-**What the results show:** _pending_
+| After the service's checks | Prompted Qwen | Fine-tuned Qwen |
+|---|---|---|
+| Right outcome, counting withheld answers as escalated | 65.5% | 96.0% |
+| Decided without a person | 27.5% | 56.0% |
+| Wrong decisions released | 2 of 55 | 0 of 112 |
 
-**Where the model fails:** _pending_
+- **The gain comes from training.** Before any second look, the fine-tuned model already led by 45.5 points (95.0% against 49.5%). Its second looks fixed no answers and broke one.
+- **The rules remain a strong baseline.** The labels come from the same policy the rules follow, so rules should be right wherever the facts are in structured fields. A model can only beat them where the answer depends on reading a note.
+- **Misleading notes are still a weakness.** On 5 extra cases with deliberately tricky notes, the fine-tuned model got 1 right, and the service released 2 wrong decisions. The rules got all 5 right. These cases are reported but don't count towards the release.
 
-### Release gate on a real, worse model: _pending_
+### Release gate: blocked
 
-So far the gate has only judged made-up results. In a demo it passed one release and blocked eleven that should not pass. Its limits are now final, and no real model has been judged yet.
+The gate judges a model's own answers, so mistakes that the service catches still count.
+
+| Model | Right action | Why it was blocked |
+|---|---|---|
+| `main-2` | 82.0% | The low end of its accuracy interval was 76.1% (at least 80% required), and 5 decisions were released without their deciding evidence (none allowed) |
+| `main-4` | 94.5% | It declined 6 of 93 genuine customers. The high end of that interval was 13.4% (at most 11% allowed) |
+
+`main-2` was tested on an earlier set of 200 cases, with earlier versions of the prompt, tools and service, so the two rows are not a like-for-like comparison. `main-1` and `main-3` were only run on validation cases.
+
+For `main-4`, all 25 behavior tests passed, which cover things like instructions hidden in notes and failing tools. Of the 6 declines, 5 were wrong, and the service held all 5 back for a person. The limit was not changed after the result, and the test was not repeated.
+
+This verdict comes from running the frozen gate code outside GitHub, with stand-ins for the adapter file and license entries, which affect no limit. The per-case results are not in this repository yet, so GitHub Actions has not judged them.
 
 ### Smoke test: passed
 
@@ -154,20 +178,23 @@ python gate/demo.py /tmp/gate-demo
 
 ### With the model
 
-You need a Google account for Colab, and an Apple silicon Mac with macOS 15 or later, 16 GB of memory and about 15 GB of free disk space.
+You need a T4 GPU, such as Colab's or Kaggle's, and an Apple silicon Mac with macOS 15 or later, 16 GB of memory and about 15 GB of free disk space.
 
-1. **Train:** follow [`training/README.md`](training/README.md) for the main run. For a short trial first, use the smoke test in [`smoke_test/README.md`](smoke_test/README.md), which also covers converting and serving the model on the Mac.
+1. **Train:** follow [`training/README.md`](training/README.md) for the main runs. For a short trial first, use the smoke test in [`smoke_test/README.md`](smoke_test/README.md), which also covers converting and serving the model on the Mac.
 2. **Review cases:** start the model server and the service with [`agent/README.md`](agent/README.md).
 3. **Compare methods:** run the rules with [`baseline/README.md`](baseline/README.md), then make the report with [`comparison/README.md`](comparison/README.md).
 4. **Gate a release:** see [`gate/README.md`](gate/README.md).
 
-The trained adapter: _pending_
+The trained adapter is not published, because no model has passed the gate.
 
 ## Limits
 
 - The data is synthetic and the policy's numbers are project assumptions, not industry limits.
-- The planned training is one run with one seed, so any gain or loss applies to that run only.
-- The service cannot read note text itself. Where a staff note about the payment exists, it relies on the model's reading of it.
+- Each version was trained once with one seed, so a gain or loss applies to that run only. `main-4` also continued from `main-3`, so its gain can't be credited to one change.
+- The final test's 200 cases are now used. A new claim needs a new locked test.
+- A planned check of 50 explanations by a person was not done for either tested model, so nothing is known about how accurate their explanations are.
+- Prompted Qwen was tested with one prompt. A better prompt could narrow the gap.
+- The service cannot read note text itself. Where a staff note about the payment exists, it relies on the model's two readings of it.
 - The gate shows that the metrics follow from the submitted outputs. It cannot prove which model produced them.
 
 ## License
