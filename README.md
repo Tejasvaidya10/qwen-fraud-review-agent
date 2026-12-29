@@ -217,11 +217,7 @@ The trained adapter is not published, because no model has passed the gate.
 
 ## Use of AI
 
-I used Claude, Anthropic's AI model, heavily in this project.
-
-- **Claude** wrote most of the code and documentation, the system prompt and the tool descriptions, and helped analyze the results.
-- **I** set the goals and the plan, wrote the policy labeler, the note and explanation templates and the challenge cases, agreed the release limits, ran the training and the tests on my Mac, and approved the changes.
-- **Training data:** a program builds the records from my templates. No language model writes case text or labels, but every example contains the system prompt that Claude wrote.
+Built with AI-assisted coding. I set the project's direction, chose the policy and release limits, wrote the labeler, note and explanation text and challenge cases by hand, ran the evaluations, and made every training and release decision.
 
 ## License
 
