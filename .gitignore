@@ -7,3 +7,6 @@ __pycache__/
 .venv/
 runs/
 .venv-agent/
+
+# Personal notes, never part of this repository
+*[Rr][Ee][Ss][Uu][Mm][Ee]*/
