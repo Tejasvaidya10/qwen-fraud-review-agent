@@ -16,6 +16,8 @@ The project asks two questions:
 >
 > All cases are simulated. Nothing here shows how a model would perform on real fraud.
 
+**More detail:** [results](docs/results.md) · [training method](docs/training.md) · [reproducibility](docs/reproducibility.md) · [how AI was used](#use-of-ai)
+
 ## What the agent does
 
 Each case is one simulated payment that is authorized but not yet captured. The agent sees a short summary and can call four read-only tools:
@@ -82,6 +84,7 @@ flowchart TB
 | [`agent/`](agent) | The review service and batch evaluation |
 | [`baseline/`](baseline) | The same policy as ordinary code, with no language model |
 | [`comparison/`](comparison) | Compares methods case by case and writes the final report with charts |
+| [`docs/`](docs) | Full results, training method and how to repeat the work |
 | [`gate/`](gate) | The release gate: Python metrics, Open Policy Agent rules and the frozen limits |
 
 ## Design choices
@@ -123,6 +126,8 @@ These are the models' own answers, after any second look. The service then withh
 - **The rules remain a strong baseline.** The labels come from the same policy the rules follow, so rules should be right wherever the facts are in structured fields. A model can only beat them where the answer depends on reading a note.
 - **Misleading notes are still a weakness.** On 5 extra cases with deliberately tricky notes, the fine-tuned model got 1 right, and the service released 2 wrong decisions. The rules got all 5 right. These cases are reported but don't count towards the release.
 
+All tables and the planned comparisons are in [docs/results.md](docs/results.md).
+
 ### Release gate: blocked
 
 The gate judges a model's own answers, so mistakes that the service catches still count.
@@ -136,7 +141,7 @@ The gate judges a model's own answers, so mistakes that the service catches stil
 
 For `main-4`, all 25 behavior tests passed, which cover things like instructions hidden in notes and failing tools. Of the 6 declines, 5 were wrong, and the service held all 5 back for a person. The limit was not changed after the result, and the test was not repeated.
 
-This verdict comes from running the frozen gate code outside GitHub, with stand-ins for the adapter file and license entries, which affect no limit. The per-case results are not in this repository yet, so GitHub Actions has not judged them.
+This verdict comes from running the frozen gate code outside GitHub, with stand-ins for the adapter file and license entries, which affect no limit. The per-case results are not published, so GitHub Actions has not judged them.
 
 ### Smoke test: passed
 
@@ -148,6 +153,19 @@ A small run trained on 45 examples to prove that the path from Colab to the Mac 
 | Next-token agreement after 8-bit conversion | 99.85% |
 | Tool calls in a valid format | 18 of 18 |
 | Recommendations in a valid format | 5 of 5 |
+
+## How it was trained
+
+QLoRA fine-tuning on simulated conversations with tool calls, on one T4 GPU. There were four runs. Each later run answered a problem seen in the one before it:
+
+| Run | Training data | Outcome |
+|---|---|---|
+| `main-1` | 600 cases | Not tested further: 79.3% right on validation |
+| `main-2` | 2,400 cases | Final test, blocked |
+| `main-3` | 2,100 cases and 437 note questions | Not tested further: it missed a release limit on validation |
+| `main-4` | 3,126 examples, continuing from `main-3` | Final test, blocked |
+
+The settings, data design and validation scores are in [docs/training.md](docs/training.md).
 
 ## Run it
 
@@ -196,6 +214,14 @@ The trained adapter is not published, because no model has passed the gate.
 - Prompted Qwen was tested with one prompt. A better prompt could narrow the gap.
 - The service cannot read note text itself. Where a staff note about the payment exists, it relies on the model's two readings of it.
 - The gate shows that the metrics follow from the submitted outputs. It cannot prove which model produced them.
+
+## Use of AI
+
+I used Claude, Anthropic's AI model, heavily in this project.
+
+- **Claude** wrote most of the code and documentation, the system prompt and the tool descriptions, and helped analyze the results.
+- **I** set the goals and the plan, wrote the policy labeler, the note and explanation templates and the challenge cases, agreed the release limits, ran the training and the tests on my Mac, and approved the changes.
+- **Training data:** a program builds the records from my templates. No language model writes case text or labels, but every example contains the system prompt that Claude wrote.
 
 ## License
 

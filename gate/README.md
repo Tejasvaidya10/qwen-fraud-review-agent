@@ -1,6 +1,6 @@
 # Release gate
 
-Recomputes metrics from committed per-case outputs and decides whether a model may be released. The limits in `config.json` are final. They were frozen before any model saw the holdout, and `labels/` holds the correct answers for the holdout and the behavior tests.
+Recomputes metrics from committed per-case outputs and decides whether a model may be released. The limits in `config.json` are final. They were frozen before any model saw the holdout. The correct answers are not in this repository. Those for the holdout can be rebuilt with the steps in [`docs/reproducibility.md`](../docs/reproducibility.md). Those for the behavior tests stay private, because later versions may be tested on them.
 
 Needs Python 3.13 and `opa` 1.23.
 
@@ -18,7 +18,7 @@ A release is a folder `releases/<release_id>/` with `manifest.json`, `results.js
 
 ```bash
 PYTHONPATH=gate python gate/make_release.py runs/final-main-2 --release-id main-2 \
-    --labels gate/labels/holdout.jsonl --behavior-labels gate/labels/behavior.jsonl --adapter adapter_model.safetensors \
+    --labels labels.jsonl --behavior-labels behavior_labels.jsonl --adapter adapter_model.safetensors \
     --license base_model=SPDX_ID --license adapter=SPDX_ID --license dataset=SPDX_ID
 ```
 

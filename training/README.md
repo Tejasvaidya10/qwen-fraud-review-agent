@@ -32,3 +32,5 @@ Everything is in `fraud-agent/runs/main-3/`. In `manifest.json`:
 - **`units_before`** is the balance from the first session. After the run, read the balance in Colab again and add it as `units_after`.
 
 Then download the run as described in `smoke_test/README.md`, and run `bash smoke_test/run_mac.sh main-3` on the Mac.
+
+To repeat `main-4`, see [`docs/reproducibility.md`](../docs/reproducibility.md).
